@@ -1,5 +1,6 @@
 import { shortcut } from "./platform.mjs";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useReorderLanding } from "./reorder-motion.mjs";
 import { createPortal } from "react-dom";
 import {
   FileCode2,
@@ -136,21 +137,7 @@ export function WorkspaceTabs({
   const firstFocusable = tabs.findIndex(tab => tab.historySession
     ? !busy && openingSession !== tab.cli_session_id && (!tab.sessionRunningElsewhere || tab.candidates?.length)
     : ready || tab.kind === "terminal");
-  // Carry the last painted positions across React's reorder, including a quick
-  // release while the other rows are still sliding out of the way.
-  const landing = useRef(null);
-  useLayoutEffect(() => {
-    if (drag || !landing.current) return;
-    const positions = landing.current;
-    landing.current = null;
-    for (const { node, top } of positions) {
-      if (!node.isConnected) continue;
-      const dy = top - node.getBoundingClientRect().top;
-      if (Math.abs(dy) < 0.5) continue;
-      node.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-        { duration: 150, easing: "cubic-bezier(.2,.8,.2,1)" });
-    }
-  }, [drag]);
+  const landRows = useReorderLanding(drag, "Y");
   const finishDrag = (commit, event) => {
     const current = pointer.current;
     if (event && current?.pointerId !== event.pointerId) return;
@@ -161,10 +148,7 @@ export function WorkspaceTabs({
     suppressClick.current = true;
     if (onSidebarReorder) {
       cancelAnimationFrame(current.frame);
-      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        landing.current = current.items.map(({ node }) => ({ node, top: node.getBoundingClientRect().top }));
-      }
-      for (const { node } of current.items) node.style.transform = "";
+      landRows(current.items.map(item => item.node));
     }
     if (!commit) return;
     const { clientX, clientY } = event;

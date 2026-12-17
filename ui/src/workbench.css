@@ -181,20 +181,7 @@
   outline-offset: -3px;
 }
 .strip-item > button :is(svg, img) { flex: none; }
-.strip-item[data-dragging] { opacity: .55; }
 .strip-item[data-dragging] > button[role="tab"] { cursor: grabbing; }
-.strip-item[data-drop]::after {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  width: 3px;
-  background: #3887ef;
-  border-radius: 3px;
-  pointer-events: none;
-}
-.strip-item[data-drop="before"]::after { left: 0; }
-.strip-item[data-drop="after"]::after { right: 0; }
 .strip-item span, .ssh-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip-item[data-ended] span { text-decoration: line-through; color: var(--muted); }
 .strip-item .strip-close {
@@ -283,6 +270,7 @@
 .workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; font-size: .89rem; }
 .workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
 .workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
+.terminal-strip .is-dragging .strip-item[data-dragging],
 .sidebar-tabs.is-dragging .sidebar-tab.dragging {
   z-index: 2;
   opacity: 1;
@@ -290,8 +278,10 @@
   box-shadow: 0 2px 7px #0002, inset 0 0 0 1px var(--wash);
   will-change: transform;
 }
+.terminal-strip .is-dragging .strip-close,
 .sidebar-tabs.is-dragging .sidebar-more { visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
+  .terminal-strip .is-dragging .strip-item:not([data-dragging]),
   .sidebar-tabs.is-dragging .sidebar-tab:not(.dragging) {
     transition: transform 155ms cubic-bezier(.2,.8,.2,1);
   }

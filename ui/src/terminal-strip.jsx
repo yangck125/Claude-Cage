@@ -5,6 +5,16 @@ import { useTranslation } from "./interface-language.mjs";
 import { shortcut } from "./platform.mjs";
 import claudeLogo from "./claude-logo.svg";
 import { showClaudeIcon } from "./shell-sessions.mjs";
+import { useReorderLanding } from "./reorder-motion.mjs";
+
+function withinStrip(bounds, y) {
+  return y >= bounds.top - 12 && y <= bounds.bottom + 12;
+}
+
+function stripPosition(start, x, scroll) {
+  const delta = x - start.startX + scroll - start.scroll;
+  return Math.max(0, Math.min(start.peers.length - 1, start.source + delta / start.step));
+}
 
 export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, onCreate, onReorder, menu }) {
   const tr = useTranslation();
@@ -12,6 +22,7 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
   const pointer = useRef(null);
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState(null);
+  const landTabs = useReorderLanding(drag, "X");
   useLayoutEffect(() => {
     list.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active, tabs.length]);
@@ -19,60 +30,93 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
   const startDrag = (event, id) => {
     if (!event.isPrimary || event.button !== 0 || busy) return;
     suppressClick.current = false;
-    pointer.current = { id, pointerId: event.pointerId, x: event.clientX };
+    const rail = list.current;
+    const peers = [...rail.children].filter(node => Boolean(saved[node.dataset.id]?.pinned) === Boolean(saved[id]?.pinned));
+    if (peers.length < 2) return;
+    const source = peers.findIndex(node => node.dataset.id === id);
+    // Equal-width flex slots. The signed spacing also handles RTL layouts.
+    const step = (peers.at(-1).offsetLeft - peers[0].offsetLeft) / (peers.length - 1);
+    if (!step || source < 0) return;
+    pointer.current = {
+      id, pointerId: event.pointerId, peers, source, index: source, step,
+      startX: event.clientX, scroll: rail.scrollLeft,
+    };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
-  const dropTarget = (event, from) => {
+  const preview = (start, time) => {
+    start.frame = null;
     const rail = list.current;
+    if (!rail || pointer.current !== start) return;
     const bounds = rail.getBoundingClientRect();
-    if (event.clientY < bounds.top - 12 || event.clientY > bounds.bottom + 12) return null;
-    const x = event.clientX;
-    if (x < bounds.left + 20) rail.scrollLeft -= 16;
-    if (x > bounds.right - 20) rail.scrollLeft += 16;
-    const peers = [...rail.children].filter(item => Boolean(saved[item.dataset.id]?.pinned) === Boolean(saved[from]?.pinned));
-    const source = peers.findIndex(item => item.dataset.id === from);
-    if (source === -1) return null;
-    let target = source;
-    peers.forEach((item, index) => {
-      const rect = item.getBoundingClientRect();
-      const center = rect.left + rect.width / 2;
-      if (index < source && x <= center) target = Math.min(target, index);
-      if (index > source && x >= center) target = index;
-    });
-    return target === source ? null : { to: peers[target].dataset.id, after: target > source };
+    const inside = withinStrip(bounds, start.y);
+    // Continue scrolling under a stationary pointer, independently of the mouse event rate.
+    const edge = Math.min(36, bounds.width / 3);
+    const speed = Math.max(0, start.x - bounds.right + edge) - Math.max(0, bounds.left + edge - start.x);
+    if (inside && speed && rail.scrollWidth > rail.clientWidth) {
+      const elapsed = Math.min(32, time - (start.lastFrame ?? time - 16));
+      const before = rail.scrollLeft;
+      rail.scrollLeft += Math.max(-1, Math.min(1, speed / edge)) * elapsed * 0.8;
+      if (rail.scrollLeft !== before) start.frame = requestAnimationFrame(next => preview(start, next));
+    }
+    start.lastFrame = time;
+    const { peers, source, step } = start;
+    const position = inside ? stripPosition(start, start.x, rail.scrollLeft) : source;
+    const index = Math.round(position);
+    peers[source].style.transform = `translateX(${(position - source) * step}px)`;
+    if (index === start.index) return;
+    for (let i = Math.min(index, start.index); i <= Math.max(index, start.index); i++) {
+      if (i === source) continue;
+      const displaced = i >= Math.min(index, source) && i <= Math.max(index, source);
+      peers[i].style.transform = displaced ? `translateX(${i < source ? step : -step}px)` : "";
+    }
+    start.index = index;
   };
 
   const moveDrag = event => {
     const start = pointer.current;
     if (start?.pointerId !== event.pointerId) return;
-    if (!start.moved && Math.abs(event.clientX - start.x) < 5) return;
-    start.moved = true;
-    suppressClick.current = true;
-    setDrag({ from: start.id, target: dropTarget(event, start.id) });
+    if (!start.moved) {
+      if (Math.abs(event.clientX - start.startX) < 5) return;
+      start.moved = true;
+      suppressClick.current = true;
+      setDrag(start.id);
+    }
+    start.x = event.clientX;
+    start.y = event.clientY;
+    if (start.frame == null) start.frame = requestAnimationFrame(time => preview(start, time));
   };
 
   const finishDrag = (event, commit) => {
     const start = pointer.current;
-    if (start?.pointerId !== event.pointerId) return;
+    if (!start || (event && start.pointerId !== event.pointerId)) return;
     pointer.current = null;
+    if (!start.moved) return;
+    cancelAnimationFrame(start.frame);
+    const rail = list.current;
+    const valid = commit && !busy && withinStrip(rail.getBoundingClientRect(), event.clientY);
+    const index = valid ? Math.round(stripPosition(start, event.clientX, rail.scrollLeft)) : start.source;
+    landTabs(start.peers);
     setDrag(null);
-    if (!commit || !start.moved || busy) return;
-    const target = dropTarget(event, start.id);
-    if (target) onReorder(start.id, target.to, moveItem(tabs.map(tab => tab.id), start.id, target.to, target.after));
+    if (index === start.source) return;
+    const to = start.peers[index].dataset.id;
+    const ids = tabs.map(tab => tab.id);
+    const order = moveItem(ids, start.id, to, index > start.source);
+    if (order !== ids) onReorder(start.id, to, order);
   };
 
+  useEffect(() => () => cancelAnimationFrame(pointer.current?.frame), []);
   useEffect(() => {
     if (!drag) return;
     const cancel = event => {
       if (event.key !== "Escape") return;
       event.preventDefault();
-      pointer.current = null;
-      setDrag(null);
+      event.stopImmediatePropagation();
+      finishDrag(null, false);
     };
     document.addEventListener("keydown", cancel, true);
     return () => document.removeEventListener("keydown", cancel, true);
-  }, [Boolean(drag)]);
+  }, [drag]);
 
   const navigate = event => {
     if (event.target.getAttribute("role") !== "tab") return;
@@ -87,14 +131,13 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
   };
 
   return <div className="terminal-strip">
-    <div ref={list} role="tablist" aria-label={tr("终端")} onKeyDown={navigate}>
+    <div ref={list} role="tablist" aria-label={tr("终端")} onKeyDown={navigate} className={drag ? "is-dragging" : undefined}>
       {tabs.map(tab => {
         const selected = active === tab.id;
         const name = tabName(tab, saved, undefined, tr);
         const archive = tab.cli_session_id && !tab.closed;
-        const drop = drag?.target?.to === tab.id ? (drag.target.after ? "after" : "before") : undefined;
         return <div key={tab.id} className="strip-item" data-ended={tab.closed || undefined}
-          data-id={tab.id} data-dragging={drag?.from === tab.id || undefined} data-drop={drop}>
+          data-id={tab.id} data-dragging={drag === tab.id || undefined}>
           <button role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
             onPointerDown={event => startDrag(event, tab.id)} onPointerMove={moveDrag}
             onPointerUp={event => finishDrag(event, true)} onPointerCancel={event => finishDrag(event, false)}
