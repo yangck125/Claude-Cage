@@ -15,6 +15,7 @@ import {
 import logo from "./logo.png";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
   FolderOpen,
   Globe2,
   LoaderCircle,
@@ -79,11 +80,13 @@ import { BrowserSettingsPage } from "./browser-settings";
 import { MicrophoneIndicator, useAudioInput, useAudioOutput } from "./audio";
 import { EnvironmentMenu } from "./environment-menu";
 import { ProjectDialog } from "./project-dialog";
+import { ProjectIcon } from "./project-appearance";
 import {
   readLocal,
   orderedTabs,
   splitTab,
   projectName,
+  projectAppearance,
   projectGroups,
   togglePinnedProject,
   readProjectAppearances,
@@ -187,7 +190,7 @@ function App() {
     [guestSystem, setGuestSystem] = useState(undefined),
     [startRequest, setStartRequest] = useState(null),
     [settingsSection, setSettingsSection] = useState("keyboard"),
-    [home, setHome] = useState(true),
+    [home, setHome] = useState(null),
     [sidebarCollapsed, setSidebarCollapsed] = useState(
       readLocal(clientStorageKey("cage-sidebar-collapsed"), false),
     ),
@@ -289,7 +292,7 @@ function App() {
   const current = tabs.find((t) => t.id === active),
     terminal = !desktopOpen && current?.kind === "terminal",
     busy = Boolean(status?.job?.running),
-    showHome = storageRecovery || !desktopOpen && (home || !status?.vm_running || !current);
+    showHome = storageRecovery || !desktopOpen && (home !== false || !status?.vm_running || !current);
   const setupProgress = status?.job?.setup_progress && (busy || status.job.error);
   const cliSessions = useCLISessions(Boolean(status && !busy && !storageRecovery), windowVisible);
   useEffect(() => {
@@ -1217,6 +1220,14 @@ function App() {
           // has no saved selection or its saved tab no longer exists.
           const restoredTab = receivedScope && receivedScope !== terminalTabsScopeRef.current
             ? savedLayoutTab(receivedScope, all) : "";
+          if (!initialized.current) {
+            const previous = all.find(tab => tab.id === (restoredTab || activeRef.current));
+            const resume = previous?.kind === "terminal" && !previous.closed && !previous.incognito &&
+              previous.terminalKind !== "claude-login" && !next.job.error && !next.job.running &&
+              !next.project_error && !next.environment_update_required && !next.storage_recovery?.required;
+            // A manual navigation during startup takes precedence over the saved selection.
+            setHome(value => value ?? !resume);
+          }
           terminalTabsScopeRef.current = receivedScope;
           setTabs((previous) => mergeTabs(previous, all));
           setTerminalTabsScope(receivedScope);
@@ -2110,6 +2121,8 @@ function App() {
       </>
     );
   const currentSidebarMax = maxSidebarWidth(typeof window !== "undefined" ? window.innerWidth : 0);
+  const launchReady = running && status.ready && !busy && !connectionError && !storageRecovery &&
+    !status.storage_missing && !setupProgress && !status.environment_update_required && network.mode === "open";
   const startSidebarResize = (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -2467,8 +2480,39 @@ function App() {
             {showHome && (
               <div className="welcome">
                 <div className="welcome-content">
-                  <img className="welcome-logo" src={logo} alt="Cage" />
-                  {storageRecovery ? <>
+                  {!launchReady && <img className="welcome-logo" src={logo} alt="Cage" />}
+                  {launchReady ? (
+                    <div className="project-launcher">
+                      <header>
+                        <ProjectIcon icon={projectAppearance(savedProjectAppearance[tabLayoutKey], workspace).icon} size={32} />
+                        <div>
+                          <h1 title={workspace ? project : undefined}>{workspace ? project : tr("工作台")}</h1>
+                          <p dir="auto" title={workspace}>
+                            {currentClient.mode === "remote" ? currentClient.name : tr("本机")}
+                            {workspace && <> · {workspace}</>}
+                          </p>
+                        </div>
+                      </header>
+                      {workspace && <div className="launch-terminal">
+                        <button type="button" onClick={newShellHere}>
+                          <TerminalSquare size={17} />{tr("新建终端")}
+                          {isMac && <kbd>⌘T</kbd>}
+                        </button>
+                        <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
+                          aria-label={tr("新建终端") + " " + shortcut("⌘⇧↵")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
+                          onClick={newTerminalHere}>
+                          <ChevronDown size={15} />
+                        </button>
+                        {terminalMenuAt("start")}
+                      </div>}
+                      <button type="button" onClick={() => setProjectDialog({ path: "" })}>
+                        <FolderOpen size={17} />{tr("打开项目")}<kbd>{shortcut("⌘O")}</kbd>
+                      </button>
+                      <button type="button" onClick={newPage}>
+                        <Globe2 size={17} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
+                      </button>
+                    </div>
+                  ) : storageRecovery ? <>
                     <h1>{tr("环境存储需要恢复")}</h1>
                     <p className="welcome-subtitle"><SafetyMessage message={status.storage_recovery.error} /></p>
                     <p className="field-help">{tr("在设置中恢复环境存储后，再启动浏览器和终端。诊断包可以从同一页面导出。")}</p>
