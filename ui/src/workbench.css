@@ -282,7 +282,20 @@
 .workbench-shell .project-heading > .icon-button { width: 24px; height: 24px; min-height: 24px; color: var(--quiet); }
 .workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; font-size: .89rem; }
 .workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
-.workbench-shell .sidebar-tabs { margin: 2px 0 7px; }
+.workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
+.sidebar-tabs.is-dragging .sidebar-tab.dragging {
+  z-index: 2;
+  opacity: 1;
+  background: color-mix(in srgb, var(--sidebar-ink) 8%, var(--paper));
+  box-shadow: 0 2px 7px #0002, inset 0 0 0 1px var(--wash);
+  will-change: transform;
+}
+.sidebar-tabs.is-dragging .sidebar-more { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-tabs.is-dragging .sidebar-tab:not(.dragging) {
+    transition: transform 155ms cubic-bezier(.2,.8,.2,1);
+  }
+}
 .workbench-shell .sidebar-tab { min-height: 30px; margin-bottom: 2px; border-radius: 8px; }
 .workbench-shell .sidebar-tab > :is(button[role="tab"], .sidebar-session) {
   font-size: .87rem;

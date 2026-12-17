@@ -1,5 +1,5 @@
 import { shortcut } from "./platform.mjs";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   FileCode2,
@@ -17,7 +17,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { dropAfter, tabName } from "./workspace-state.mjs";
+import { tabName } from "./workspace-state.mjs";
 import { AgentIcon } from "./agent-icon";
 import claudeLogo from "./claude-logo.svg";
 import { showClaudeIcon } from "./shell-sessions.mjs";
@@ -34,6 +34,37 @@ export function TabIcon({ kind, favicon, agent, accountNumber, size = 16 }) {
     return <img src={favicon} className="tab-favicon" alt="" width={size} height={size}
       draggable={false} onError={() => setFailed(favicon)} />;
   return <Globe2 size={size} />;
+}
+
+// Hit-test the original slots. Animated rows can move under a stationary pointer.
+function sidebarSlot(list, current, x, y) {
+  const box = list.getBoundingClientRect();
+  if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+  const { items, source, grabY } = current;
+  const row = items[source];
+  const top = Math.max(0, Math.min(box.height - row.height, y - box.top - grabY));
+  const center = top + row.height / 2;
+  let index = source;
+  while (index > 0 && center < items[index].top) index--;
+  while (index < items.length - 1 && center > items[index].bottom) index++;
+  return { index, offset: top - row.top };
+}
+
+function previewSidebar(current, slot) {
+  const { items, source } = current;
+  const index = slot?.index ?? source;
+  const row = items[source];
+  row.node.style.transform = slot ? `translateY(${slot.offset}px)` : "";
+  if (index === current.index) return;
+  // Only update rows crossed since the previous frame.
+  for (let i = Math.min(current.index, index); i <= Math.max(current.index, index); i++) {
+    if (i === source) continue;
+    let shift = 0;
+    if (index <= i && i < source) shift = row.bottom - items[source - 1].bottom;
+    if (index >= i && i > source) shift = row.top - items[source + 1].top;
+    items[i].node.style.transform = shift ? `translateY(${shift}px)` : "";
+  }
+  current.index = index;
 }
 
 function TerminalAction({ label, icon: Icon, disabled, onClick }) {
@@ -105,12 +136,21 @@ export function WorkspaceTabs({
   const firstFocusable = tabs.findIndex(tab => tab.historySession
     ? !busy && openingSession !== tab.cli_session_id && (!tab.sessionRunningElsewhere || tab.candidates?.length)
     : ready || tab.kind === "terminal");
-  const sidebarDrop = (clientX, clientY, from) => {
-    const row = document.elementFromPoint(clientX, clientY)?.closest("[data-tab-id]");
-    const to = row?.dataset.tabId;
-    if (!to || to === from || row.parentElement !== list.current) return null;
-    return { to, after: dropAfter(row, clientY) };
-  };
+  // Carry the last painted positions across React's reorder, including a quick
+  // release while the other rows are still sliding out of the way.
+  const landing = useRef(null);
+  useLayoutEffect(() => {
+    if (drag || !landing.current) return;
+    const positions = landing.current;
+    landing.current = null;
+    for (const { node, top } of positions) {
+      if (!node.isConnected) continue;
+      const dy = top - node.getBoundingClientRect().top;
+      if (Math.abs(dy) < 0.5) continue;
+      node.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+        { duration: 150, easing: "cubic-bezier(.2,.8,.2,1)" });
+    }
+  }, [drag]);
   const finishDrag = (commit, event) => {
     const current = pointer.current;
     if (event && current?.pointerId !== event.pointerId) return;
@@ -119,12 +159,21 @@ export function WorkspaceTabs({
     splitDrag.clear();
     if (!current?.moved) return;
     suppressClick.current = true;
+    if (onSidebarReorder) {
+      cancelAnimationFrame(current.frame);
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        landing.current = current.items.map(({ node }) => ({ node, top: node.getBoundingClientRect().top }));
+      }
+      for (const { node } of current.items) node.style.transform = "";
+    }
     if (!commit) return;
     const { clientX, clientY } = event;
     if (!tabs.find(tab => tab.id === current.id)?.historySession && splitDrag.drop(current.id, clientX, clientY)) return;
     if (onSidebarReorder) {
-      const drop = sidebarDrop(clientX, clientY, current.id);
-      if (drop) onSidebarReorder(current.id, drop.to, drop.after);
+      const slot = sidebarSlot(list.current, current, clientX, clientY);
+      if (slot && slot.index !== current.source) {
+        onSidebarReorder(current.id, current.items[slot.index].id, slot.index > current.source);
+      }
       return;
     }
     const over = document.elementFromPoint(clientX, clientY);
@@ -146,22 +195,31 @@ export function WorkspaceTabs({
     document.addEventListener("keydown", cancel, true);
     return () => document.removeEventListener("keydown", cancel, true);
   }, [Boolean(drag)]);
-  useEffect(() => () => splitDrag.clear(), []);
+  useEffect(() => () => {
+    cancelAnimationFrame(pointer.current?.frame);
+    splitDrag.clear();
+  }, []);
   const startDrag = (event, tab) => {
     suppressClick.current = false;
     if (busy || (!ready && tab.kind !== "terminal") || event.button !== 0 ||
         !event.isPrimary || event.target.closest(".tab-close, .sidebar-more, .session-owner")) return;
-    const items = [...list.current.querySelectorAll(":scope > [data-tab-id]")].map((node) => ({
-      id: node.dataset.tabId,
-      left: node.offsetLeft,
-      width: node.getBoundingClientRect().width,
-    }));
+    const items = [...list.current.querySelectorAll(":scope > [data-tab-id]")].map(node => {
+      const id = node.dataset.tabId;
+      if (!onSidebarReorder) return { id, left: node.offsetLeft, width: node.getBoundingClientRect().width };
+      const top = node.offsetTop, height = node.offsetHeight;
+      return { id, node, top, height, bottom: top + height };
+    });
     const group = horizontal || vertical ? items.filter(item =>
       Boolean(saved[item.id]?.pinned) === Boolean(saved[tab.id]?.pinned)) : items;
     pointer.current = {
       id: tab.id, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
       items, group, order: items.map(item => item.id), moved: false,
     };
+    if (onSidebarReorder) {
+      const source = items.findIndex(item => item.id === tab.id);
+      const grabY = event.clientY - list.current.getBoundingClientRect().top - items[source].top;
+      Object.assign(pointer.current, { source, index: source, grabY });
+    }
     (event.target.closest("button") || event.currentTarget).setPointerCapture(event.pointerId);
   };
   const moveDrag = (event) => {
@@ -170,11 +228,29 @@ export function WorkspaceTabs({
     if (current?.pointerId !== event.pointerId) return;
     let dx = event.clientX - current.startX;
     if (!current.moved && Math.hypot(dx, event.clientY - current.startY) < 5) return;
+    if (onSidebarReorder) {
+      if (!current.moved) setDrag({ id: current.id });
+      current.moved = true;
+      current.x = event.clientX;
+      current.y = event.clientY;
+      if (current.frame == null) current.frame = requestAnimationFrame(() => {
+        current.frame = null;
+        if (!list.current || pointer.current !== current) return;
+        const slot = sidebarSlot(list.current, current, current.x, current.y);
+        if (!slot && !tabs.find(tab => tab.id === current.id)?.historySession) {
+          current.splitSide = splitDrag.hover(current.id, current.x, current.y);
+        } else if (current.splitSide) {
+          splitDrag.clear();
+          current.splitSide = null;
+        }
+        previewSidebar(current, slot);
+      });
+      return;
+    }
     current.moved = true;
     const dropSide = tabs.find(tab => tab.id === current.id)?.historySession ? null : splitDrag.hover(current.id, event.clientX, event.clientY);
     if (!horizontal || dropSide) {
-      const drop = onSidebarReorder && !dropSide ? sidebarDrop(event.clientX, event.clientY, current.id) : null;
-      setDrag({ id: current.id, drop, offsets: {}, widths: {} });
+      setDrag({ id: current.id, offsets: {}, widths: {} });
       return;
     }
     const item = current.items.find(item => item.id === current.id);
@@ -320,7 +396,7 @@ export function WorkspaceTabs({
         className={
           horizontal || vertical
             ? `browser-tabs ${vertical ? "browser-tabs-vertical" : ""} ${drag ? "is-dragging" : ""}`
-            : "sidebar-tabs"
+            : drag && onSidebarReorder ? "sidebar-tabs is-dragging" : "sidebar-tabs"
         }
         style={
           horizontal
@@ -347,7 +423,6 @@ export function WorkspaceTabs({
             <React.Fragment key={tab.id}>
             <div
               data-tab-id={tab.id}
-              data-drop-position={drag?.drop?.to === tab.id ? drag.drop.after ? "after" : "before" : undefined}
               className={`${horizontal || vertical ? "browser-tab" : "sidebar-tab"} ${runningElsewhere ? "session-occupied" : ""} ${tab.id === active ? "active" : ""} ${tab.closed ? "ended" : ""} ${drag?.id === tab.id ? "dragging" : ""} ${horizontal && tabWidth(tab.id) < 96 ? "compact" : ""} ${horizontal && tabWidth(tab.id) < 40 ? "tiny" : ""} ${horizontal && tabWidth(tab.id) < 24 ? "sliver" : ""}`}
               style={
                 horizontal
