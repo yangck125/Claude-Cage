@@ -28,17 +28,69 @@
 .workbench-main .content-breadcrumb .current-title { font-weight: 540; }
 .workbench-main .heading-actions > .icon-button { width: 26px; color: var(--muted); }
 .workbench-main .terminal-view { padding: 8px 13px 10px; }
-.workbench-main .status-bar {
-  background: transparent;
-  border: none;
-  height: 29px;
-  padding: 0 3px;
-  gap: 3px;
-  color: var(--quiet);
+.compact-workbench-controls { display: inline-flex; align-items: center; flex: none; gap: 2px; }
+.workbench-main > .desktop-sidebar-reveal, .workbench-mic, .workbench-notice {
+  position: absolute;
+  z-index: 12;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  border: 1px solid var(--line-subtle);
+  border-radius: 10px;
 }
-.workbench-main .status-bar button { color: inherit; font-size: .76rem; }
-.workbench-main .status-divider { opacity: .45; }
-.workbench-main .status-bar button:hover { color: var(--sidebar-ink); background: var(--wash); }
+.workbench-main > .desktop-sidebar-reveal { inset: 6px auto auto 6px; }
+.workbench-mic { inset-block-start: 8px; inset-inline-end: 36px; }
+.workbench-notice {
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  width: max-content;
+  max-width: min(540px, 90%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  font-size: .86rem;
+  overflow-wrap: anywhere;
+}
+.workbench-notice .error { color: var(--danger); }
+.workbench-notice .text-button { flex: none; }
+.environment-trigger { position: relative; }
+.environment-trigger .status-dot { position: absolute; top: 4px; inset-inline-end: 2px; }
+.environment-trigger .status-dot:is(.unknown,.closed) { background: var(--warning); }
+.modal-scrim.anchored-modal-scrim:has(.environment-panel) { background: transparent; }
+.anchored-modal-scrim .modal:has(.environment-panel) { width: min(328px, calc(100vw - 16px)); border-radius: 13px; }
+.environment-panel { padding: 0 7px 6px; overflow-y: auto; font-size: .9rem; }
+.environment-panel button {
+  min-height: 32px;
+  padding: 5px 8px;
+  gap: 8px;
+  border: none;
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: inherit;
+  background: transparent;
+}
+.environment-panel button:enabled:hover { background: var(--hover); }
+.environment-panel small, .environment-panel .status-clock { font-size: .85em; color: var(--muted); }
+.environment-row { display: flex; width: 100%; text-align: start; justify-content: flex-start; }
+.environment-row > svg { flex: none; color: var(--muted); }
+.environment-row > span { overflow-wrap: anywhere; white-space: normal; }
+.environment-row > :is(small,time) { margin-inline-start: auto; }
+.environment-metrics, .environment-actions, .environment-panel .audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-inline-end: 8px;
+}
+.environment-metrics { padding-bottom: 6px; margin-bottom: 5px; border-bottom: 1px solid var(--line-subtle); }
+.environment-metrics .status-network-speed { font-size: .91em; color: var(--muted); gap: 8px; }
+.environment-panel .audio-controls input { flex: 1; min-width: 70px; height: 18px; accent-color: var(--accent); }
+.environment-panel .audio-controls small { text-align: end; min-width: 4ch; font-variant-numeric: tabular-nums; }
+.environment-actions:not(:empty) { margin-top: 6px; padding: 5px 0 0 8px; border-top: 1px solid var(--line-subtle); }
+.environment-actions button { color: var(--danger); margin-inline-start: auto; }
 
 /* Project terminals share one tab bar. Keep enough width for a name and a close target. */
 .terminal-strip, .terminal-strip [role="tablist"], .strip-item { display: flex; align-items: center; min-width: 0; }
@@ -212,7 +264,6 @@
 .workbench-shell .sidebar-tab .sidebar-more:hover { background: var(--wash); }
 .workbench-shell .sidebar-tab > button:first-child { padding-inline-end: 27px; }
 .workbench-shell .sidebar-bottom { gap: 2px; padding: 6px 0; }
-.workbench-shell .sidebar-status { padding: 3px 10px; min-height: 24px; font-size: .78rem; color: var(--quiet); }
 .workbench-shell .account-trigger { padding: 6px 8px; gap: 8px; }
 .workbench-shell .account-trigger .account-avatar { width: 25px; height: 25px; font-size: .83rem; }
 .workbench-shell .account-trigger-name { gap: 1px; }

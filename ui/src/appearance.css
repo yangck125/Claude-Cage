@@ -614,15 +614,13 @@ button.primary:hover:not(:disabled) {
   color: var(--sidebar-ink);
 }
 .content-heading,
-.navigation-row,
-.status-bar {
+.navigation-row {
   background: var(--toolbar);
   color: var(--toolbar-ink);
 }
 .content-breadcrumb > button,
 .navigation-row .icon-button,
-.heading-actions .icon-button,
-.status-bar button {
+.heading-actions .icon-button {
   color: var(--toolbar-ink);
 }
 .appearance-sample {
@@ -632,8 +630,8 @@ button.primary:hover:not(:disabled) {
   filter: blur(5px);
   transition: filter 0.15s ease;
 }
-:root[data-blur-status-network="true"] .status-bar button:hover .status-network-value,
-:root[data-blur-status-network="true"] .status-bar button:focus-visible .status-network-value {
+:root[data-blur-status-network="true"] .environment-panel button:hover .status-network-value,
+:root[data-blur-status-network="true"] .environment-panel button:focus-visible .status-network-value {
   filter: none;
 }
 .appearance-switch input:checked:after {

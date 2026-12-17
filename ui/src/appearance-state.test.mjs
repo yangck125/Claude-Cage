@@ -314,10 +314,10 @@ test("blurStatusNetwork defaults to off, only explicit true enables it, and stay
 test("status bar exit IP and location blur only when enabled and reveal on hover or keyboard focus", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   assert.match(read("./appearance.jsx"), /root\.dataset\.blurStatusNetwork = String\(appearance\.blurStatusNetwork\)/);
-  assert.match(read("./main.jsx"), /className=\{[^}]*status\.location \|\| status\.safety\?\.exit_ip\) \? "status-network-value"/);
+  assert.match(read("./environment-menu.jsx"), /className=\{address && !wait && !status\.network_error \? "status-network-value"/);
   const css = read("./appearance.css");
   assert.match(css, /:root\[data-blur-status-network="true"\] \.status-network-value \{\s*filter: blur\(/);
-  assert.match(css, /button:hover \.status-network-value,\s*:root\[data-blur-status-network="true"\] \.status-bar button:focus-visible \.status-network-value \{\s*filter: none;/);
+  assert.match(css, /button:hover \.status-network-value,\s*:root\[data-blur-status-network="true"\] \.environment-panel button:focus-visible \.status-network-value \{\s*filter: none;/);
 });
 
 test("translucent sidebar and webkit font smoothing apply only on macOS, not Linux or Windows", () => {

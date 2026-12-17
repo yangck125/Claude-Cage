@@ -262,8 +262,7 @@ export function WorkspaceSidebar({
   busy,
   ready,
   running,
-  runtimeLabel,
-  network,
+  environmentMenu,
   onHome,
   onOpenProject,
   onProjectSelect,
@@ -298,7 +297,6 @@ export function WorkspaceSidebar({
   onSettings,
   onAccountConfirm,
   onAccountStatus,
-  onSafety,
   onCollapse,
   updateAction,
 }) {
@@ -371,7 +369,6 @@ export function WorkspaceSidebar({
     if (activeWorkspace)
       setCollapsed((previous) => ({ ...previous, [activeWorkspace]: false }));
   }, [active, activeWorkspace]);
-  const healthy = ready && network.mode === "open";
   // Terminals whose project was removed still count toward the host limit and must stay closable.
   const otherTerminals = projectSessionRows(unassignedTerminalTabs(tabs, projects, projectGroups), [], saved, undefined, sessionBaseline.current);
   const mainSidebar = (
@@ -755,12 +752,9 @@ export function WorkspaceSidebar({
         )}
       </div>
       <div className="sidebar-bottom">
-        <button className="sidebar-status" onClick={onSafety}>
-          <i className={`status-dot ${network.mode}`} />
-          <span>{healthy ? tr("环境运行正常") : runtimeLabel}</span>
-        </button>
         <div className="sidebar-footer-actions">
           <AccountMenu onSettings={onSettings} onConfirm={onAccountConfirm} onStatus={onAccountStatus} busy={busy} />
+          {environmentMenu}
           <button className="icon-button" aria-label={tr("设置")} title={`${tr("设置")} ${shortcut("⌘,")}`} onClick={() => onSettings("keyboard")}><Settings size={17} /></button>
           {updateAction}
         </div>

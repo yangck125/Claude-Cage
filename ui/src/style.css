@@ -892,48 +892,6 @@ button.large {
   color: var(--ink);
   margin: 0 0 20px;
 }
-.status-bar {
-  height: 27px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  background: var(--chrome);
-  border-top: 1px solid var(--line);
-  color: var(--ink);
-  font-size: 0.7143rem;
-  flex: none;
-}
-.status-bar button {
-  padding: 0;
-  min-height: 22px;
-  border: 0;
-  background: none;
-  color: inherit;
-  font-size: 0.7143rem;
-  gap: 5px;
-}
-.status-bar button:hover:not(:disabled) {
-  background: none;
-  border: 0;
-  color: var(--ink);
-}
-.status-divider {
-  height: 10px;
-  width: 1px;
-  background: var(--line);
-}
-.status-spacer {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.status-spacer > .status-feedback {
-  min-width: 0;
-}
 .status-latency {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
@@ -962,29 +920,9 @@ button.large {
   min-width: 8ch;
   text-align: right;
 }
-.status-feedback {
-  max-width: 48vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.status-feedback.error {
-  color: var(--danger);
-}
 .safety-checklist-link {
   margin-inline-start: 12px;
   white-space: nowrap;
-}
-.status-feedback:has(.safety-checklist-link) {
-  display: flex;
-  align-items: center;
-}
-.status-feedback .safety-checklist-link {
-  flex-shrink: 0;
-}
-.status-feedback .safety-message-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .connection-banner {
   background: color-mix(in srgb, var(--danger) 8%, var(--paper));
@@ -1611,16 +1549,6 @@ button.large {
   font-size: 0.8571rem;
   color: var(--ink);
 }
-.status-bar {
-  height: 30px;
-  font-size: 0.8571rem;
-}
-.status-bar button {
-  font-size: 0.8571rem;
-}
-.status-feedback {
-  font-size: 0.7857rem;
-}
 
 .settings-fields {
   border: 0;
@@ -1724,7 +1652,7 @@ svg {
   padding: 0 12px;
   pointer-events: none;
 }
-.home-floating-chrome > button {
+.home-floating-chrome > .compact-workbench-controls {
   pointer-events: auto;
 }
 .home-floating-chrome > .progress-line {
@@ -2535,26 +2463,6 @@ svg {
   display: grid;
   gap: 4px;
 }
-.sidebar-status {
-  display: flex;
-  width: 100%;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  min-height: 34px;
-  padding: 7px 10px;
-  gap: 9px;
-  font-size: 0.8571rem;
-  color: var(--muted);
-  justify-content: flex-start;
-}
-.sidebar-status:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--strong);
-}
-.sidebar-status > svg {
-  margin-left: auto;
-}
 .status-dot {
   display: inline-block;
   width: 7px;
@@ -2644,45 +2552,6 @@ svg {
   height: var(--workbench-header-height);
   padding: 0 12px;
   background: var(--paper);
-}
-.status-bar {
-  height: 32px;
-  background: var(--paper);
-  padding: 0 14px;
-  color: var(--muted);
-  gap: 6px;
-}
-.status-bar button {
-  font-size: 0.7857rem;
-  padding: 2px 7px;
-  min-height: 24px;
-  border-radius: 5px;
-}
-.status-bar button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--strong);
-}
-.status-bar > button:last-child {
-  border-left: 0;
-  padding-left: 8px;
-  margin-inline-start: 4px;
-  position: relative;
-}
-.status-bar > button:last-child::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: -4px;
-  top: 6px;
-  bottom: 6px;
-  width: 1px;
-  background: var(--line);
-}
-.status-bar > button:last-child:hover:not(:disabled) {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-}
-.status-feedback {
-  max-width: 35vw;
 }
 .welcome {
   position: absolute;
@@ -3216,14 +3085,6 @@ svg {
   .content-breadcrumb > button {
     max-width: 180px;
   }
-  .status-bar > .status-divider,
-  .status-bar > button:nth-of-type(3) {
-    display: none;
-  }
-  .status-bar {
-    gap: 8px;
-    padding-inline: 12px;
-  }
   .settings-content {
     padding: 32px;
   }
@@ -3246,15 +3107,6 @@ svg {
   }
   .content-breadcrumb > button {
     max-width: 145px;
-  }
-  .status-bar > button:nth-of-type(2),
-  .status-feedback,
-  .status-feedback:has(.safety-checklist-link) {
-    display: none;
-  }
-  .status-bar {
-    gap: 4px;
-    padding-inline: 10px;
   }
   .status-network-speed {
     gap: 6px;
@@ -3608,8 +3460,6 @@ svg {
   display: block;
 }
 
-.audio-controls { position: relative; display: flex; align-items: center; flex-shrink: 0; }
-.status-bar .audio-controls > button { border: 0; padding: 0; }
 .mic-indicator {
   display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
   height: 22px; padding: 0 5px; border-radius: var(--radius-sm);
@@ -3627,33 +3477,6 @@ svg {
 @media (prefers-reduced-motion: reduce) {
   .mic-dot { animation: none; }
 }
-.audio-volume-panel {
-  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 20;
-  display: flex; justify-content: center; padding: 12px 10px;
-  border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper);
-  box-shadow: var(--shadow-md);
-}
-.audio-volume-panel input[type="range"] {
-  appearance: none; -webkit-appearance: none;
-  writing-mode: vertical-lr; direction: rtl; width: 24px; height: 100px;
-  margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer;
-}
-.audio-volume-panel input[type="range"]::-webkit-slider-runnable-track {
-  width: 4px; height: 100%; border-radius: 4px;
-  background: linear-gradient(to top, var(--accent) var(--volume-level), var(--line) var(--volume-level));
-}
-.audio-volume-panel input[type="range"]::-webkit-slider-thumb {
-  appearance: none; -webkit-appearance: none;
-  width: 22px; height: 10px; margin-left: -9px; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--paper); box-shadow: 0 1px 4px #00000030;
-}
-.audio-volume-panel input[type="range"]::-moz-range-track { width: 4px; height: 100%; border-radius: 4px; background: var(--line); }
-.audio-volume-panel input[type="range"]::-moz-range-progress { width: 4px; border-radius: 4px; background: var(--accent); }
-.audio-volume-panel input[type="range"]::-moz-range-thumb {
-  width: 20px; height: 8px; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--paper); box-shadow: 0 1px 4px #00000030;
-}
-.audio-volume-panel input[type="range"]:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 5px; }
 
 .browser-tab-bar:has(.all-tabs-menu) .browser-tabs { max-width: 100%; }
 

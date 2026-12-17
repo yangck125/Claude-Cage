@@ -15,12 +15,9 @@ import {
 import logo from "./logo.png";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Clock3,
   FolderOpen,
   Globe2,
   LoaderCircle,
-  MapPin,
-  MoreHorizontal,
   Power,
   RefreshCw,
   Shield,
@@ -79,8 +76,8 @@ import { useDownloadNotifications, useDesktopFiles } from "./browser-downloads";
 import { BrowserUploads } from "./browser-uploads";
 import { nativeChooserDesktops } from "./desktop-file-routing.mjs";
 import { BrowserSettingsPage } from "./browser-settings";
-import { AudioControls, MicrophoneIndicator, useAudioInput, useAudioOutput } from "./audio";
-import { EnvironmentClock } from "./environment-clock";
+import { MicrophoneIndicator, useAudioInput, useAudioOutput } from "./audio";
+import { EnvironmentMenu } from "./environment-menu";
 import { ProjectDialog } from "./project-dialog";
 import {
   readLocal,
@@ -100,10 +97,8 @@ import {
 } from "./workspace-state.mjs";
 import { SafetyPanel, interruptionReason } from "./safety";
 import { SafetyChecklistContext, SafetyMessage } from "./safety-message";
-import { networkState, isGuestLocalURL, exitStatusLabel } from "./safety-state.mjs";
+import { networkState, isGuestLocalURL } from "./safety-state.mjs";
 import { needsProxySetup } from "./onboarding-state.mjs";
-import { NetworkLatency } from "./network-latency";
-import { NetworkSpeed } from "./network-speed";
 import { isWindowFocused, useWindowVisibility } from "./window-visibility";
 import {
   createNotificationDeduplicator,
@@ -594,7 +589,6 @@ function App() {
   const network = connectionError
     ? { mode: "unknown", label: "外网状态待确认" }
     : networkState(status);
-  const networkWait = exitStatusLabel(status);
   const runtimeLabel = tr(connectionError
     ? "连接中断"
     : busy
@@ -1928,8 +1922,16 @@ function App() {
     // A dialog with a checkbox answers a confirmation with what was ticked.
     resolve(value === true && activeDialog.check ? { checked: Boolean(activeDialog.checked) } : value);
   };
+  const environmentMenu = <EnvironmentMenu status={status} settings={settings} network={network}
+    proxy={proxy} audio={audio} runtimeLabel={runtimeLabel} busy={busy} connected={!connectionError}
+    visible={windowVisible} stopping={Boolean(startRequest) || (status?.job?.kind === "stop" && busy)}
+    onSafety={() => setSafetyOpen(true)} onSettings={openSettings} onDetails={() => setDetails(true)} onStop={stop} />;
   const sidebarButton = side => sidebarCollapsed && side !== "right" &&
-    <ExpandSidebar onClick={() => persist("cage-sidebar-collapsed", false, setSidebarCollapsed)} />;
+    <div className="compact-workbench-controls">
+      <ExpandSidebar onClick={() => persist("cage-sidebar-collapsed", false, setSidebarCollapsed)} />
+      {environmentMenu}
+      <AppUpdateButton updates={appUpdates} />
+    </div>;
   const expandButton = tab => (split || visibleTerminalTree) && tab && <ExpandPane onClick={() => {
     if (visibleTerminalTree) setTerminalGroups(previous => previous.filter(tree => !containsPane(tree, tab.id)));
     setLayout({ active: tab.id });
@@ -2204,8 +2206,7 @@ function App() {
             busy={busy || storageRecovery}
             ready={status.ready}
             running={running}
-            runtimeLabel={runtimeLabel}
-            network={network}
+            environmentMenu={environmentMenu}
             onHome={() => { setManagementPage(""); setDesktopOpen(false); setHome(true); }}
             onOpenProject={(path = "") => setProjectDialog({ path })}
             onSelect={select}
@@ -2255,7 +2256,6 @@ function App() {
             onSettings={openSettings}
             onAccountConfirm={confirm}
             onAccountStatus={notify}
-            onSafety={() => setSafetyOpen(true)}
             onCollapse={() =>
               persist("cage-sidebar-collapsed", true, setSidebarCollapsed)
             }
@@ -2668,87 +2668,18 @@ function App() {
               </div>
             )}
           </main>
-          <footer className="status-bar">
-            {sidebarCollapsed && (pluginDesktopOpen || (!managementPage && desktopOpen && !storageRecovery)) && (
-              <span className="desktop-sidebar-reveal" title={tr("展开侧栏")}>{sidebarButton()}</span>
-            )}
-            {sidebarCollapsed && <AppUpdateButton updates={appUpdates} />}
-            <button onClick={() => setSafetyOpen(true)} title={tr("网络与隔离检查")}>
-              <EnvironmentShield
-                size={14}
-                healthy={status.ready && network.mode === "open"}
-              />
-              <span>{running ? tr(network.label) : tr("网络检查")}</span>
-            </button>
-            <span className="status-divider" />
-            <button onClick={() => openSettings("network")}>
-              <MapPin size={12} />
-              <span className={!networkWait && !status.network_error && (status.location || status.safety?.exit_ip) ? "status-network-value" : undefined}>
-                {networkWait
-                  ? localizeBackendMessage(networkWait, tr)
-                  : status.network_error
-                  ? tr("出口待确认")
-                  : status.location || status.safety?.exit_ip
-                    ? [
-                        status.safety?.exit_ip || status.location?.ip,
-                        status.location?.country,
-                        status.location?.city,
-                      ].filter(Boolean).join(" · ")
-                    : tr("指定代理出口")}
+          {sidebarCollapsed && (pluginDesktopOpen || (!managementPage && desktopOpen && !storageRecovery)) && (
+            <div className="desktop-sidebar-reveal">{sidebarButton()}</div>
+          )}
+          {mic.demand && <div className="workbench-mic"><MicrophoneIndicator mic={mic} /></div>}
+          {(toast || busy || (running && !status.ready)) && (
+            <div className="workbench-notice" role="status">
+              <span className={toast && toastTone === "error" ? "error" : undefined}>
+                <SafetyMessage message={toast || (busy ? status.job.message : "环境运行中 · 浏览器待恢复")} />
               </span>
-            </button>
-            <span className="status-divider" />
-            <button onClick={() => openSettings("region")}>
-              <Clock3 size={12} />
-              {settings.timezone}
-              {settings.auto_timezone ? " " + tr("· 自动") : ""}
-            </button>
-            <span className="status-divider" />
-            <NetworkLatency
-              key={`${proxy?.selected}:${proxy?.revision}:${running}:${busy}:${Boolean(connectionError)}`}
-              enabled={running && !busy && !connectionError}
-              revision={proxy?.revision}
-              selected={proxy?.selected}
-            />
-            <NetworkSpeed
-              key={`speed:${proxy?.selected}:${proxy?.revision}:${running}:${busy}:${Boolean(connectionError)}`}
-              enabled={running && !busy && !connectionError && windowVisible}
-            />
-            {/* Messages sit in the free space and grow toward the start, so the
-                clock and controls after them keep their place as text changes. */}
-            <span className="status-spacer">
-              <span className={`status-feedback${toast && toastTone ? ` ${toastTone}` : ""}`} role="status">
-                <SafetyMessage message={toast ||
-                  (busy
-                    ? status.job.message
-                    : running
-                      ? status.ready
-                        ? isRemoteClient() ? "文件保存在云端" : ""
-                        : "环境运行中 · 浏览器待恢复"
-                      : "")} />
-              </span>
-              {status.job?.log && (
-                <button title={tr("操作详情")} onClick={() => setDetails(true)}>
-                  <MoreHorizontal size={15} />
-                </button>
-              )}
-            </span>
-            <MicrophoneIndicator mic={mic} />
-            <AudioControls audio={audio} />
-            <EnvironmentClock timezone={settings.timezone} clock12Hour={settings.clock_12_hour} />
-            {(running || busy) && (
-              <button
-                onClick={stop}
-                disabled={
-                  Boolean(startRequest) || (status?.job?.kind === "stop" && busy)
-                }
-                title={tr("停止当前环境")}
-              >
-                <Power size={12} />
-                <span>{tr("停止环境")}</span>
-              </button>
-            )}
-          </footer>
+              {status.job?.log && busy && <button className="text-button" onClick={() => setDetails(true)}>{tr("操作详情")}</button>}
+            </div>
+          )}
         </div>
         {floatingPages.map((page, index) => (
           <FloatingPluginView
