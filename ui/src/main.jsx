@@ -50,6 +50,10 @@ import { PluginView, FloatingPluginView } from "./plugin-view";
 import { pluginNavigation } from "./plugin-desktop-app-state.mjs";
 import { PluginDesktopApp, desktopAppPath } from "./plugin-desktop-app";
 import { WorkspaceSidebar } from "./workspace-sidebar";
+import { TerminalStrip } from "./terminal-strip";
+import { shellDisplay, visibleSession } from "./shell-sessions.mjs";
+import { useShellLinks } from "./use-shell-links";
+import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
 import { SessionAccount } from "./session-account";
 import { TerminalMenu } from "./terminal-menu";
@@ -88,6 +92,7 @@ import {
   readProjectAppearances,
   persistProjectAppearance,
   tabName,
+  shellTabLabels,
   sameState,
   mergeTabs,
   mergeBrowserTabs,
@@ -386,6 +391,22 @@ function App() {
     layout.side === "left" ? "right" : "left";
   const running = Boolean(status?.vm_running);
   const currentClient = getClientContext();
+  const [claudeTitles, setClaudeTitles] = useState({});
+  const shellLinks = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id);
+  const linkedShells = new Map();
+  for (const session of cliSessions.sessions) {
+    const shell = shellLinks.get(session.id);
+    if (shell) linkedShells.set(shell, session);
+  }
+  const updateClaudeState = useCallback((id, title) => {
+    setClaudeTitles(previous => {
+      if (previous[id] === title) return previous;
+      const next = { ...previous };
+      if (title === undefined) delete next[id];
+      else next[id] = title;
+      return next;
+    });
+  }, []);
   const remotePluginsSupported = isRemoteClient() && Boolean(currentClient.connection?.manifest?.capabilities?.remote_plugins);
   const pluginsAvailable = Boolean(status?.local_vm_storage) || remotePluginsSupported;
   // The plugin list stays current, slowly, so plugin pages can sit in the main sidebar.
@@ -948,6 +969,15 @@ function App() {
       await api("/cli/sessions/" + session.id + "/metadata", {pinned:!session.pinned});
       sessionsChanged();
     } catch (error) { notify(error.message); }
+  };
+  const newShellHere = () => {
+    if (!running || busy) return;
+    if (!contentWorkspace) { setProjectDialog({}); return; }
+    if (liveTerminalCount(tabs) + (enrollmentID ? 1 : 0) >= TERMINAL_LIMIT) {
+      notify(tr("最多同时运行 {0} 个终端，请先关闭或归档不用的会话", TERMINAL_LIMIT));
+      return;
+    }
+    return createTerminal(contentWorkspace, "shell").catch(error => notify(error.message));
   };
   const newTerminalHere = (event) =>
     newTerminal(contentWorkspace, event?.currentTarget?.tagName === "BUTTON"
@@ -1588,6 +1618,7 @@ function App() {
       }
       let handle;
       if (intent.type === "new-page") handle = newPage;
+      else if (intent.type === "new-shell") handle = newShellHere;
       else if (intent.type === "new-incognito") handle = () => openBrowserPage(undefined, true);
       else if (intent.type === "add-favorite") handle = () => document.dispatchEvent(new Event("cage-add-favorite"));
       else if (intent.type === "show-history") handle = () => document.dispatchEvent(new Event("cage-show-history"));
@@ -1614,7 +1645,7 @@ function App() {
         if (
           !busy &&
           (status?.ready ||
-            (running && intent.type === "new-terminal") ||
+            (running && (intent.type === "new-terminal" || intent.type === "new-shell")) ||
             (intent.type === "close-tab" && terminal))
         )
           void handle();
@@ -1656,7 +1687,7 @@ function App() {
         if (!projectDialog && !rename && !dialog) openSettings();
         return;
       }
-      if (storageRecovery && ["openProject", "newTab", "newTerminal"].includes(command)) {
+      if (storageRecovery && ["openProject", "newTab", "newTerminal", "newShell"].includes(command)) {
         openSettings("project");
         return;
       }
@@ -1675,10 +1706,11 @@ function App() {
       }
       if (
         (settingsOpen || managementPage || dialog || projectDialog || terminalChoice || rename) &&
-        ["newTab", "newTerminal"].includes(command)
+        ["newTab", "newTerminal", "newShell"].includes(command)
       )
         return;
       if (command === "newTab" && status?.ready) await newPage();
+      if (command === "newShell") await newShellHere();
       if (command === "newTerminal" && status?.vm_running)
         await newTerminalHere();
       if (command === "closeTab") {
@@ -1775,9 +1807,13 @@ function App() {
   const claudeNumbers = new Map(claudeProfiles.accounts?.map(account => [account.id, account.number]));
   const terminalAccountName = (tab) => claudeLabels.get(tab.claude_account_id) ||
     (tab.terminalKind === "claude-login" ? tr("新账号登录") : tab.claude_account_id ? tr("Claude 账号") : "");
-  const displayTabs = orderedTabs(tabs, metadata).map((tab) =>
-    tab.claude_account_id || tab.terminalKind === "claude-login" ? { ...tab,
-      claudeLabel: terminalAccountName(tab), claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) } : tab);
+  const displayTabs = orderedTabs(tabs, metadata).map(tab => {
+    if (tab.kind !== "terminal") return tab;
+    const shell = shellDisplay(tab, claudeTitles[tab.sessionId], linkedShells.get(tab.id));
+    return { ...tab, ...shell, claudeLabel: terminalAccountName(tab),
+      claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) };
+  });
+  const labels = shellTabLabels(displayTabs, metadata);
   const browserTabs = displayTabs.filter((tab) => tab.kind !== "terminal");
   // Keep the ordinary browser view mounted across short terminal/settings
   // visits. Never retain private/login displays or an unhealthy environment.
@@ -1792,7 +1828,7 @@ function App() {
         )
       : dualBrowser ? browserTabs.filter(tab => current.id === rightId ? tab.id === rightId : tab.id !== rightId) : browserTabs;
   const renameTab = (tab) =>
-    setRename({ id: tab.id, title: tabName({ ...tab, incognito: false }, metadata, project, tr) });
+    setRename({ id: tab.id, title: tabName({ ...tab, incognito: false }, shellTabLabels(tabs, metadata), project, tr) });
   const updateSharedMetadata = async (tab, changes) => {
     const updated = await api("/terminals/" + tab.sessionId + "/metadata", changes);
     terminalListRevision.current++;
@@ -1922,7 +1958,7 @@ function App() {
         }}
       />
     ) : null;
-    return <TerminalHeader tab={tab} project={tr(projectName(path, groups, tr("新项目")))} metadata={metadata}
+    return <TerminalHeader tab={tab} project={tr(projectName(path, groups, tr("新项目")))} metadata={labels}
       contentWorkspace={path} terminalDetail={detail} terminalDetailHint={tab?.claude_account_source === "default"
         ? "此终端按启动时的普通终端登录标记。若普通终端已换号，请重新打开工作会话确认身份。" : detail}
       accountControl={accountControl}
@@ -2147,7 +2183,8 @@ function App() {
             pinnedProjects={savedProjectPins[tabLayoutKey] || []}
             projectAppearances={savedProjectAppearance[tabLayoutKey] || {}}
             tabs={displayTabs}
-            sessions={cliSessions.sessions.map(session => ({ ...session,
+            shellLinks={shellLinks}
+            sessions={cliSessions.sessions.filter(visibleSession).map(session => ({ ...session,
               claudeAccountNumber: claudeNumbers.get(session.account_id) }))}
             sessionError={cliSessions.error}
             sessionRefreshing={cliSessions.loading}
@@ -2161,7 +2198,7 @@ function App() {
             onSessionArchive={archiveSession}
             onSessionPin={pinSession}
             onSessionRename={session => setRename({id:session.id, title:session.title, session:true})}
-            saved={metadata}
+            saved={labels}
             active={managementPage ? "" : active}
             home={!managementPage && showHome}
             busy={busy || storageRecovery}
@@ -2242,6 +2279,10 @@ function App() {
           </>
         )}
         <div className="workbench-main">
+          {terminal && !showHome && !managementPage && !split && !visibleTerminalTree && (
+            <TerminalStrip tabs={switchTabs} active={active} saved={labels} busy={busy} onReorder={reorder}
+              onSelect={select} onClose={closeTab} onCreate={newTerminalHere} menu={terminalMenuAt("strip")} />
+          )}
           {!managementPage && showHome && (sidebarCollapsed || busy) && (
             <div className="home-floating-chrome">
               {sidebarButton()}
@@ -2403,6 +2444,7 @@ function App() {
                         <TerminalView
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && cliSessions.sessions.some(s => s.id === tab.cli_session_id && s.paused) }}
                           onContinued={cliSessions.continued}
+                          onClaudeState={updateClaudeState}
                           onLoginTab={showLoginTab}
                           onControls={(control) =>
                             control

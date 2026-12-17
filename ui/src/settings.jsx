@@ -842,7 +842,8 @@ export function SettingsPanel({
                 <div className="shortcut-list shortcut-list--grid">
                   {[
                     ["打开项目", "⌘O"],
-                    ["新建网页", "⌘T"],
+                    ...(!usesControl ? [["普通终端", "⌘T"]] : []),
+                    ["新建网页", usesControl ? "⌘T" : "⌘⇧T"],
                     ["新建终端", "⌘⇧↵"],
                     ["地址栏", "⌘L"],
                     ["关闭当前标签", "⌘W"],

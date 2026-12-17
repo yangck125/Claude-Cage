@@ -123,6 +123,19 @@ export function persistProjectAppearance(key, scope, path, value, storage = glob
   }
 }
 
+// The first folder is the project identity, including legacy single-folder shares.
+export function existingProject(groups, path) {
+  if (!path) return;
+  const parts = [];
+  for (const part of path.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  const normalized = (path.startsWith("/") ? "/" : "") + parts.join("/");
+  return groups.find(group => group.folders.includes(normalized));
+}
+
 // /projects/save already connects every folder; opening after a sidebar edit
 // would only switch the active project away from the user's current work.
 export function projectSaveOpens(mode, editing) {
@@ -147,6 +160,25 @@ export function projectName(path, groups = [], fallback = "新项目") {
   const group = groups.find(item => item.workspace === path || item.folders.includes(path));
   if (group?.name) return group.name;
   return folderName(path) || fallback;
+}
+
+export function shellTabLabels(tabs, saved) {
+  const labels = { ...saved };
+  const counts = new Map();
+  // Host numbers span projects and can have gaps. Use them only for creation order.
+  const shells = tabs.filter(tab => tab.terminalKind === "shell" && !tab.cli_session_id);
+  const number = tab => Number(/^(?:终端|Terminal)\s*(\d+)$/i.exec(tab.title)?.[1] || 0);
+  for (const tab of shells.sort((a, b) => number(a) - number(b))) {
+    const custom = saved[tab.id]?.title;
+    let title = custom;
+    if ((!custom || custom === "Terminal") && number(tab)) {
+      const index = (counts.get(tab.workspace) || 0) + 1;
+      counts.set(tab.workspace, index);
+      title = index === 1 ? "Terminal" : "Terminal " + index;
+    }
+    if (tab.claudeName || title) labels[tab.id] = { ...saved[tab.id], title: tab.claudeName || title };
+  }
+  return labels;
 }
 
 export function tabName(tab, saved, project, localize = value => value) {

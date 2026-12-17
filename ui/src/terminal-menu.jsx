@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TerminalSquare } from "lucide-react";
+import { createPortal } from "react-dom";
 import { AgentIcon } from "./agent-icon";
 import { InlineSelect } from "./inline-select";
 import { useTranslation } from "./interface-language.mjs";
@@ -31,6 +32,20 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
     }
     anchor.setAttribute("aria-expanded", "true");
     anchor.setAttribute("aria-controls", "terminal-create-menu");
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - node.offsetWidth - 8));
+      const top = rect.bottom + node.offsetHeight + 12 <= window.innerHeight
+        ? rect.bottom + 4 : Math.max(8, rect.top - node.offsetHeight - 4);
+      node.style.left = left + "px";
+      node.style.top = top + "px";
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(node);
+    observer.observe(anchor);
+    window.addEventListener("resize", position);
+    document.addEventListener("scroll", position, true);
     node.querySelector("button:not(:disabled)")?.focus();
     const dismiss = (restoreFocus = false) => {
       if (restoreFocus) anchor.focus();
@@ -59,6 +74,9 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
     document.addEventListener("keydown", keydown);
     document.addEventListener("cage-close-modal", closeCommand);
     return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      document.removeEventListener("scroll", position, true);
       anchor.setAttribute("aria-expanded", "false");
       anchor.removeAttribute("aria-controls");
       document.removeEventListener("click", outside, true);
@@ -104,7 +122,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
     const handoffNote = account === "login" ? "登录后按该账号的接续分组查找备用账号。"
       : hasBackup ? "使用同一接续分组内的可用账号。"
       : "目前没有同组备用账号。在账号管理中设置接续分组并启用备用账号后生效。";
-    return <div ref={menu} id="terminal-create-menu" className="terminal-create-menu terminal-create-form"
+    return createPortal(<div ref={menu} id="terminal-create-menu" className="terminal-create-menu terminal-create-form"
       role="group" aria-label={tr("新建 Claude Code 终端")}>
       <label>{tr("启动账号")}
         <InlineSelect inline aria-label={tr("启动账号")} value={account} disabled={busy} onValueChange={selectAccount}>
@@ -119,9 +137,9 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
         onChange={e => { manualHandoff.current = true; setHandoff(e.target.checked); }} />{tr("额度用尽后自动接续")}</label>
       {handoff && <small>{tr(handoffNote)}</small>}
       <button className="primary" disabled={busy || (autoDisabled && account === "auto")} onClick={() => onSelect("claude", account, handoff)}>{tr("创建 Claude Code 终端")}</button>
-    </div>;
+    </div>, document.body);
   }
-  return (
+  return createPortal(
     <div ref={menu} id="terminal-create-menu" className="menu terminal-create-menu" role="menu" aria-label={choice.split?.side === "right" ? tr("向右拆分") : choice.split?.side === "bottom" ? tr("向下拆分") : tr("新建终端")}
       aria-describedby={atLimit ? "terminal-limit-note" : undefined}>
       {atLimit && <p id="terminal-limit-note" className="terminal-limit-note">
@@ -133,6 +151,6 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
       <button role="menuitem" disabled={busy || atLimit} onClick={configureCode}>
         <AgentIcon />{tr("Claude 终端")}
       </button>
-    </div>
+    </div>, document.body
   );
 }

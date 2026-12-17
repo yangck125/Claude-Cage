@@ -33,7 +33,9 @@ test("Windows/Linux remote desktop and plugin desktop apps keep Ctrl+W and Ctrl+
 test("macOS keeps Cmd shortcuts in terminal and browser", () => {
   const ctx = { isMac: true, inTerminal: true, hasCurrentTab: true, switchTabCount: 3 };
   assert.deepEqual(resolveWorkbenchShortcut(cmd("w"), ctx), { type: "close-tab" });
-  assert.deepEqual(resolveWorkbenchShortcut(cmd("t"), ctx), { type: "new-page" });
+  assert.deepEqual(resolveWorkbenchShortcut(cmd("t"), ctx), { type: "new-shell" });
+  assert.deepEqual(resolveWorkbenchShortcut(cmd("t"), { isMac: true }), { type: "new-shell" });
+  assert.deepEqual(resolveWorkbenchShortcut(cmd("T", { shiftKey: true }), ctx), { type: "new-page" });
   assert.deepEqual(resolveWorkbenchShortcut(cmd("o"), ctx), { type: "open-project" });
   assert.deepEqual(resolveWorkbenchShortcut(cmd("y"), ctx), { type: "show-history" });
   assert.deepEqual(resolveWorkbenchShortcut(cmd(","), ctx), { type: "open-settings" });

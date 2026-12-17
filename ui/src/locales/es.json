@@ -1,4 +1,5 @@
 {
+  "此文件夹已属于项目“{0}”。请打开已有项目，或选择其他默认文件夹。": "Esta carpeta ya pertenece al proyecto «{0}». Abre el proyecto existente o elige otra carpeta predeterminada.",
 "share.unmounted": "El recurso compartido base se desmontó y la máquina virtual sigue en ejecución. Guarde el trabajo, detenga el entorno y vuelva a iniciarlo para montarlo de nuevo; las sesiones en curso se interrumpen. Esta vez no se reinicia solo.",
   "browser.ssh.forward": "Error al conectar con el navegador: el entorno responde, pero el componente del navegador no aceptó el reenvío; puede que aún se esté iniciando o que esté detenido. Espera a que el entorno termine de iniciarse y vuelve a conectar el navegador; si el error continúa, reinicia el entorno.",
   "browser.ssh.host_key": "Error al conectar con el navegador: no se pudo verificar la clave de host SSH del entorno. Vuelve a comprobar el entorno en la configuración; si el error continúa, exporta un paquete de diagnóstico.",

@@ -1,0 +1,229 @@
+/* Shared desktop surfaces. Theme colors come from the appearance panel. */
+.workbench-shell {
+  --frame: var(--sidebar, var(--chrome));
+  --quiet: color-mix(in srgb, var(--sidebar-ink) 67%, var(--frame));
+  --wash: color-mix(in srgb, var(--sidebar-ink) 8%, var(--frame));
+  --workbench-header-height: 36px;
+  background: var(--frame);
+  padding: 0 7px 0 0;
+}
+.client-shell:has(.ssh-navigation) > .client-toolbar { display: none; }
+.sidebar-collapsed .workbench-shell { padding-inline-start: 7px; }
+.workbench-shell .workbench-main { background: transparent; }
+.workbench-main > :is(.workspace, .management-page) {
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.workbench-main > .workspace .welcome { background: var(--paper); }
+.workbench-main .welcome-logo { width: 50px; height: 50px; border-radius: 12px; }
+.workbench-main .welcome h1 { font-size: 1.5rem; }
+.workbench-main .content-heading {
+  min-height: 36px;
+  padding: 0 13px;
+  border-bottom: 0;
+}
+.workbench-main .content-breadcrumb { font-size: .86rem; gap: 4px; }
+.workbench-main .content-breadcrumb > button { font-size: inherit; color: var(--muted); gap: 6px; }
+.workbench-main .content-breadcrumb .current-title { font-weight: 540; }
+.workbench-main .heading-actions > .icon-button { width: 26px; color: var(--muted); }
+.workbench-main .terminal-view { padding: 8px 13px 10px; }
+.workbench-main .status-bar {
+  background: transparent;
+  border: none;
+  height: 29px;
+  padding: 0 3px;
+  gap: 3px;
+  color: var(--quiet);
+}
+.workbench-main .status-bar button { color: inherit; font-size: .76rem; }
+.workbench-main .status-divider { opacity: .45; }
+.workbench-main .status-bar button:hover { color: var(--sidebar-ink); background: var(--wash); }
+
+/* Project terminals share one tab bar. Keep enough width for a name and a close target. */
+.terminal-strip, .terminal-strip [role="tablist"], .strip-item { display: flex; align-items: center; min-width: 0; }
+.terminal-strip {
+  height: 37px;
+  flex: none;
+  padding: 3px 6px 0;
+  gap: 4px;
+  color: var(--quiet);
+}
+.terminal-strip [role="tablist"] {
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  height: 100%;
+}
+.terminal-strip [role="tablist"]::-webkit-scrollbar { display: none; }
+.strip-item {
+  position: relative;
+  flex: 0 1 184px;
+  min-width: 110px;
+  width: 184px;
+  height: 100%;
+  border-radius: 9px 9px 0 0;
+}
+.strip-item:hover { background: var(--wash); }
+.strip-item:has([aria-selected="true"]) { background: var(--paper); color: var(--strong); }
+.strip-item > button[role="tab"] {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 28px 0 11px;
+  justify-content: start;
+  font-size: .86rem;
+  font-weight: 480;
+  background: none;
+  border: 0;
+  color: inherit;
+  outline-offset: -3px;
+}
+.strip-item > button :is(svg, img) { flex: none; }
+.strip-item[data-dragging] { opacity: .55; }
+.strip-item[data-dragging] > button[role="tab"] { cursor: grabbing; }
+.strip-item[data-drop]::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 3px;
+  background: #3887ef;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.strip-item[data-drop="before"]::after { left: 0; }
+.strip-item[data-drop="after"]::after { right: 0; }
+.strip-item span, .ssh-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-item[data-ended] span { text-decoration: line-through; color: var(--muted); }
+.strip-item .strip-close {
+  position: absolute;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.strip-item:not(:hover, :focus-within, :has([aria-selected="true"])) .strip-close { visibility: hidden; }
+
+.workbench-shell .workspace-sidebar:not(.plugin-sidebar) { padding-inline: 8px; border: 0; }
+.workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; }
+.workbench-shell .sidebar-brand { font-size: .97rem; gap: 7px; font-weight: 580; }
+.workbench-shell .sidebar-brand img { width: 17px; height: 17px; }
+.sidebar-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  margin: 2px 1px 8px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: var(--quiet);
+  background: color-mix(in srgb, var(--sidebar-ink) 5.5%, transparent);
+}
+.sidebar-search:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, #3887ef 65%, transparent); }
+.sidebar-search input[type="search"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  color: var(--sidebar-ink);
+  font-size: .86rem;
+}
+.sidebar-search input::placeholder { color: var(--quiet); }
+.sidebar-scroll:has(.sidebar-project) .sidebar-search-empty { display: none; }
+.workbench-shell .sidebar-navigation { padding: 0 0 8px; gap: 1px; margin-bottom: 6px; }
+.workbench-shell .sidebar-nav-divider { display: none; }
+.workbench-shell .sidebar-navigation :is(.sidebar-link, .account-desktop-row, .sidebar-browser-row) {
+  min-height: 30px;
+  margin-bottom: 0;
+  border-radius: 7px;
+}
+.workbench-shell .sidebar-navigation .sidebar-link {
+  padding: 4px 9px;
+  font-size: .88rem;
+  gap: 9px;
+  color: color-mix(in srgb, var(--sidebar-ink) 83%, var(--frame));
+}
+.workbench-shell .sidebar-link > svg { width: 15px; height: 15px; stroke-width: 1.7; color: var(--quiet); }
+.workbench-shell .ssh-navigation { font-weight: 550; }
+.sidebar-tools-toggle > svg:last-child { margin-inline-start: auto; }
+.sidebar-tools-toggle[aria-expanded="false"] > svg:last-child { transform: rotate(-90deg); }
+.sidebar-tools-toggle[aria-expanded="false"]:dir(rtl) > svg:last-child { transform: rotate(90deg); }
+.ssh-navigation small { margin-inline-start: auto; font-size: .73rem; color: var(--quiet); font-weight: 450; }
+.workbench-shell .status-dot.open { width: 6px; height: 6px; box-shadow: none; }
+.workbench-shell .sidebar-scroll { margin-inline-end: -8px; padding-inline-end: 8px; }
+.workbench-shell .sidebar-section-heading { height: 27px; font-size: .77rem; letter-spacing: 0; font-weight: 520; color: var(--quiet); }
+.workbench-shell .sidebar-section-actions { gap: 0; }
+.workbench-shell .sidebar-section-heading .icon-button,
+.workbench-shell .project-heading > .icon-button { width: 24px; height: 24px; min-height: 24px; color: var(--quiet); }
+.workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; font-size: .89rem; }
+.workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
+.workbench-shell .sidebar-tabs { margin: 2px 0 7px; }
+.workbench-shell .sidebar-tab { min-height: 30px; margin-bottom: 2px; border-radius: 8px; }
+.workbench-shell .sidebar-tab > :is(button[role="tab"], .sidebar-session) {
+  font-size: .87rem;
+  min-height: 30px;
+  padding: 6px 9px 6px 13px;
+  gap: 8px;
+  line-height: 1.35;
+  color: inherit;
+}
+.workbench-shell .sidebar-tab.active {
+  background: var(--wash);
+  color: var(--sidebar-ink);
+  box-shadow: none;
+  font-weight: 520;
+}
+.workbench-shell .sidebar-tab > button[role="tab"] > svg:first-child,
+.workbench-shell .sidebar-tab > button.sidebar-session > svg:first-child {
+  width: 14px;
+  height: 14px;
+  color: var(--quiet);
+}
+.sidebar-tab > button > img { flex: none; }
+.workbench-shell .sidebar-tab .sidebar-more { background: transparent; color: var(--quiet); }
+.workbench-shell .sidebar-tab .sidebar-more:hover { background: var(--wash); }
+.workbench-shell .sidebar-tab > button:first-child { padding-inline-end: 27px; }
+.workbench-shell .sidebar-bottom { gap: 2px; padding: 6px 0; }
+.workbench-shell .sidebar-status { padding: 3px 10px; min-height: 24px; font-size: .78rem; color: var(--quiet); }
+.workbench-shell .account-trigger { padding: 6px 8px; gap: 8px; }
+.workbench-shell .account-trigger .account-avatar { width: 25px; height: 25px; font-size: .83rem; }
+.workbench-shell .account-trigger-name { gap: 1px; }
+.workbench-shell .account-trigger-name strong { font-size: .86rem; }
+
+/* Portal menus float over the sidebar and keep the terminal's grid size stable. */
+#terminal-create-menu {
+  position: fixed;
+  right: auto;
+  z-index: 100;
+  margin: 0;
+  width: min(202px, 90vw);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  border: 1px solid var(--line-subtle);
+  border-radius: 12px;
+  box-shadow: 0 8px 30px #0002, 0 1px 4px #0001;
+  background: var(--paper);
+}
+#terminal-create-menu.terminal-create-form { width: min(285px, 90vw); padding: 14px; }
+#terminal-create-menu [role="menuitem"] { border-radius: 7px; font-size: .88rem; }
+#terminal-create-menu [role="menuitem"] svg { width: 16px; height: 16px; }
+#terminal-create-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
+@media (max-height: 710px) {
+  .workbench-shell .sidebar-navigation { max-height: 32vh; overflow-y: auto; }
+  .workbench-shell .sidebar-bottom { padding: 2px 0; }
+}
+@media (prefers-contrast: more) {
+  .workbench-shell .sidebar-tab.active, .strip-item:has([aria-selected="true"]) { outline: 1px solid var(--focus); outline-offset: -1px; }
+}

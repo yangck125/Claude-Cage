@@ -18,7 +18,7 @@ export function previewSessionRows(rows, active, showAll, limit = SESSION_PREVIE
   return showAll ? rows : rows.filter((row, index) => index < limit || (active && row.id === active));
 }
 
-export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline) {
+export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline, shellLinks) {
   // Index catalog lookups once. Large projects otherwise rescan every session
   // for each tab, row, and manual rank. Maps keep the first match, preserving
   // the find()/indexOf() semantics used before.
@@ -27,21 +27,33 @@ export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline)
   const live = tabs.filter(tab => !tab.closed || !sessionsByID.has(tab.cli_session_id));
   const liveBySession = new Map();
   for (const tab of live) if (!liveBySession.has(tab.cli_session_id)) liveBySession.set(tab.cli_session_id, tab);
+  const shells = live.filter(tab => tab.terminalKind === "shell" && !tab.closed && !tab.cli_session_id);
+  const linked = new Map();
+  const unlinked = sessions.filter(session => {
+    const shellID = shellLinks?.get(session.id);
+    if (!shellID || liveBySession.has(session.id)) return true;
+    linked.set(shellID, session);
+    return false;
+  });
   const rows = [
-    ...sessions.map(session => liveBySession.get(session.id) || ({
+    ...unlinked.map(session => liveBySession.get(session.id) || ({
       id: `session:${session.id}`, kind: "terminal", workspace: session.workspace,
       title: session.title, cli_session_id: session.id, historySession: session,
       claudeAccountNumber: session.claudeAccountNumber,
     })),
     ...live.filter(tab => !sessionsByID.has(tab.cli_session_id)),
   ].map(tab => {
-    const session = sessionsByID.get(tab.cli_session_id);
+    const linkedSession = tab.claudeActive === false ? undefined : linked.get(tab.id);
+    const session = sessionsByID.get(tab.cli_session_id) || linkedSession;
+    const candidates = tab.historySession && session?.running && !session.paused && !session.claude_desktop
+      ? shells.filter(shell => shell.workspace === session.workspace) : [];
     return { ...tab, claudeAccountNumber: session?.account_id ? session.claudeAccountNumber : tab.claudeAccountNumber,
+      linkedSession, candidates,
       sessionActive: Boolean(session?.active),
       sessionPaused: Boolean(session?.paused),
       sessionRunningElsewhere: Boolean(tab.historySession && session?.running && !session.paused),
       sessionClaudeDesktop: Boolean(tab.historySession && session?.running && session?.claude_desktop),
-      sessionPinned: Boolean(session ? session.pinned : saved[tab.id]?.pinned) };
+      sessionPinned: Boolean(session && !linkedSession ? session.pinned : saved[tab.id]?.pinned) };
   });
   for (const row of rows) if (!baseline.has(sessionKey(row))) baseline.set(sessionKey(row), baseline.size);
   if (Array.isArray(manualOrder)) {

@@ -5,7 +5,7 @@ import { api, native, nativeAvailable } from "./api";
 import { SafetyMessage } from "./safety-message";
 import { Modal } from "./views";
 import { ProjectRecovery } from "./project-recovery";
-import { projectGroups, projectName, projectSaveOpens, rememberClientProjectName } from "./workspace-state.mjs";
+import { existingProject, projectGroups, projectName, projectSaveOpens, rememberClientProjectName } from "./workspace-state.mjs";
 import { getClientContext, isRemoteClient } from "./client-context.mjs";
 import { useTranslation } from "./interface-language.mjs";
 
@@ -80,6 +80,8 @@ export function ProjectDialog({
   const projectList = [...new Set([...projects, ...shares.map((s) => s.guest_path)])].filter(project => !removed.includes(project));
   const displayName = value => projectName(value, groups);
   const draftFolders = [...new Set([...folders, ...(path.trim() ? [path.trim()] : [])])];
+  const duplicate = adding && !editing && existingProject(groups, draftFolders[0]);
+  const duplicateMessage = group => tr("此文件夹已属于项目“{0}”。请打开已有项目，或选择其他默认文件夹。", group.name);
   const appendFolder = value => {
     const folder = value.trim();
     if (!folder) return;
@@ -178,6 +180,11 @@ export function ProjectDialog({
   const performOpen = async () => {
     let workspace = path.trim();
     if (adding) {
+      if (!editing && remote && draftFolders[0].startsWith("~/")) {
+        const home = await api("/projects/directories");
+        const group = existingProject(groups, home.path + draftFolders[0].slice(1));
+        if (group) throw new Error(duplicateMessage(group));
+      }
       const saved = await api("/projects/save", {
         workspace: editing, name: name.trim() || projectName(draftFolders[0]), folders: draftFolders,
       });
@@ -193,7 +200,7 @@ export function ProjectDialog({
   };
   const open = async (event) => {
     event?.preventDefault();
-    if (busy || sharing || removeTarget || !status.ready || !(adding ? draftFolders.length : path.trim())) return;
+    if (busy || sharing || duplicate || removeTarget || !status.ready || !(adding ? draftFolders.length : path.trim())) return;
     setSubmitting(true);
     setError("");
     setRecovery("");
@@ -224,7 +231,7 @@ export function ProjectDialog({
             className="primary"
             form="open-project"
             type="submit"
-            disabled={!(adding ? draftFolders.length : path.trim()) || busy || sharing || Boolean(removeTarget) || !status.ready}
+            disabled={!(adding ? draftFolders.length : path.trim()) || busy || sharing || Boolean(duplicate) || Boolean(removeTarget) || !status.ready}
           >
             {busy ? (
               <LoaderCircle className="spin" size={15} />
@@ -331,6 +338,7 @@ export function ProjectDialog({
             <button type="button" disabled={browsing || !directories.selectable} onClick={() => { appendFolder(directories.path); setDirectories(null); }}>{tr("选择此云端文件夹")}</button>
           </section>}
         </>}
+        {duplicate && <div className="error-message" role="alert">{duplicateMessage(duplicate)}</div>}
         {adding && <p className="field-help">{tr("Claude 从默认文件夹启动，并可读写其余绑定文件夹。修改绑定后，新建或重新打开会话生效。")}{editing && tr("默认文件夹用于关联会话历史，需保留。解绑前请关闭项目的终端、运行中会话和编辑器。")}</p>}
         <p className="field-help project-picker-note">
           <span>{remote ? tr("云端项目保存在服务器上。") : tr("绑定文件夹中的改动会直接写入本机。")}</span>

@@ -20,6 +20,7 @@ import { runtimeSocketURL } from "./client-context.mjs";
 import { readClipboardContent, transferFiles, hasFiles, imagePayload, prepareClipboardPaste, sendImage } from "./image-transfer";
 import { terminalClipboardText } from "./terminal-clipboard.mjs";
 import { openTerminalStream } from "./terminal-stream.mjs";
+import { claudeTitle } from "./shell-sessions.mjs";
 import { sendFiles, shellFilePaths } from "./file-transfer";
 import { installRemoteInput } from "./remote-input";
 import { desktopTextInput } from "./desktop-text-input.mjs";
@@ -305,7 +306,7 @@ export function TerminalView(props) {
   return <OpenedTerminalView {...props} />;
 }
 
-function OpenedTerminalView({ session, visible, focused = true, onStatus, onControls, onAccountChanged, onLoginTab, onContinued }) {
+function OpenedTerminalView({ session, visible, focused = true, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
   const box = useRef(),
@@ -380,6 +381,16 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     terminal.loadAddon(fitter);
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
+    let currentTitle, reportedTitle;
+    const titleListener = terminal.onTitleChange(title => {
+      const name = claudeTitle(title);
+      if (name || !title || currentTitle) currentTitle = name;
+    });
+    const publishClaudeState = () => {
+      if (disposed || reportedTitle === currentTitle) return;
+      reportedTitle = currentTitle;
+      onClaudeState?.(session.id, currentTitle);
+    };
     instance.current = terminal;
     let startupPending = Boolean(session.cli_session_id && !session.closed);
     let startupVisible = !startupPending;
@@ -459,6 +470,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
         }
         terminal.write(output, () => {
           if (disposed) return;
+          if (!historical) publishClaudeState();
           replayingHistory.current = false;
           terminal.options.disableStdin = paused.current;
           done();
@@ -497,6 +509,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       },
       ready() {
         if (disposed || !visibleRef.current) return;
+        publishClaudeState();
         setScreenReady(true);
         resize();
         if (startupVisible && focusedRef.current) terminal.focus();
@@ -689,6 +702,8 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       revealStartup.current = null;
       startupRender.dispose();
       clipboardHandler.dispose();
+      titleListener.dispose();
+      if (reportedTitle !== undefined) onClaudeState?.(session.id, undefined);
       host.removeEventListener("paste", onPaste, true);
       host.removeEventListener("copy", onCopy, true);
       host.removeEventListener("dragover", onDragOver);

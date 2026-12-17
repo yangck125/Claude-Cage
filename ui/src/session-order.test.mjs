@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, visibleSession } from "./shell-sessions.mjs";
 import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, liveTerminalCount, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
 
 const sessions = [
@@ -8,6 +9,59 @@ const sessions = [
   { id: "three", title: "第三段" },
 ];
 const keys = rows => rows.map(sessionKey);
+test("Claude starts before a prompt and exits to a plain terminal even with a stale session snapshot", () => {
+  const tab = { id: "terminal:a", terminalKind: "shell", workspace: "/demo" };
+  assert.equal(showClaudeIcon(tab), false);
+  for (const title of ["✳ Claude Code", "◐ File Systems", "◑ File Systems"]) {
+    const live = shellDisplay(tab, claudeTitle(title));
+    assert.equal(showClaudeIcon({ ...tab, ...live }), true);
+    assert.equal(live.claudeName, title.slice(2));
+  }
+  assert.equal(claudeTitle("/home/me/Claude"), "");
+  const linked = { title: "项目分析" };
+  assert.equal(shellDisplay(tab, "Claude Code", linked).claudeName, linked.title);
+  assert.equal(shellDisplay(tab, undefined, linked).claudeName, linked.title);
+  const shell = { ...tab, ...shellDisplay(tab, claudeTitle(""), linked) };
+  assert.equal(shell.claudeName, undefined);
+  const links = new Map([["one", tab.id]]);
+  const session = { id: "one", workspace: "/demo", running: true };
+  const rows = projectSessionRows([shell], [session], {}, undefined, new Map(), links);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].linkedSession, undefined);
+  assert.equal(showClaudeIcon(rows[0]), false);
+  assert.deepEqual([session, { running: false }, { paused: true }].filter(visibleSession), [session, { paused: true }]);
+});
+test("creating a shell never splits existing sidebar rows, even before the first replay", () => {
+  const shell = { id: "terminal:a", terminalKind: "shell", workspace: "/demo", sessionId: "a" };
+  const tabs = [shell, { ...shell, id: "terminal:b", sessionId: "b" }];
+  const running = [{ id: "one", running: true, workspace: shell.workspace, title: "first session" }];
+  const previous = { connection: "h1", links: new Map([["one", shell.id]]) };
+  const catalog = { connection: "h1", ...shellCatalog(tabs, running) };
+  const links = retainedLinks(catalog, previous);
+  const rows = projectSessionRows(tabs, running, {}, [], new Map(), links);
+  assert.deepEqual(keys(rows), ["terminal:a", "terminal:b"]);
+  assert.equal(rows[0].linkedSession, running[0]);
+  assert.equal(retainedLinks({ ...catalog, connection: "h2" }, previous).size, 0);
+  assert.equal(retainedLinks({ ...catalog, shells: catalog.shells.slice(1) }, previous).size, 0);
+  assert.equal(retainedLinks({ ...catalog, sessions: [] }, previous).size, 0);
+});
+test("a shell prompt can link a running session for navigation without transferring ownership", async () => {
+  const shell = { id: "terminal:a", terminalKind: "shell", workspace: "/project", sessionId: "a" };
+  const session = { id: "external", running: true, workspace: shell.workspace, title: "查看项目目录" };
+  const catalog = shellCatalog([shell], [session]);
+  const read = async (_, pending) => promptMatches("❯ \x1b[32m查看项目\r\n目录", pending);
+  const links = await matchShells(catalog, undefined, read);
+  const rows = projectSessionRows([shell], [session], {}, undefined, new Map(), links);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].linkedSession.id, session.id);
+  assert.equal(sessionKey(rows[0]), shell.id);
+  assert.equal(rows[0].cli_session_id, undefined);
+  const second = { ...shell, id: "terminal:b", sessionId: "b" };
+  const ambiguous = await matchShells(shellCatalog([shell, second], [session]), undefined, read);
+  assert.equal(ambiguous.size, 0);
+  assert.equal(shellCatalog([shell], [{ ...session, claude_desktop: true }]).shells.length, 0);
+  assert.equal(shellCatalog([shell], [{ ...session, workspace: "/other" }]).shells.length, 0);
+});
 test("external running state blocks only history without an owned live terminal", () => {
   const running = [{id:"external",running:true}, {id:"owned",running:true,claude_desktop:true}, {id:"stopped",running:false,claude_desktop:true}, {id:"desktop",running:true,claude_desktop:true}];
   const tabs = [{id:"terminal:owned",cli_session_id:"owned"}, {id:"terminal:old",cli_session_id:"external",closed:true}];

@@ -2246,9 +2246,7 @@ svg {
   overflow: hidden;
 }
 .sidebar-tabs {
-  margin: 2px 0 5px 16px;
-  padding: 0 0 0 8px;
-  border-left: 1px solid var(--line-subtle);
+  margin: 2px 0 6px 9px;
 }
 .project-session-toggle {
   width: calc(100% - 25px);
@@ -2274,18 +2272,52 @@ svg {
   display: flex;
   align-items: center;
   border-radius: 8px;
-  margin-bottom: 2px;
-  min-height: 38px;
+  margin-bottom: 3px;
+  min-height: 34px;
   transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 .sidebar-tab > :is(button[role="tab"], .sidebar-session) {
-  min-height: 38px;
+  min-height: 34px;
+  padding: 7px 9px;
+  text-align: start;
+}
+.sidebar-tabs .sidebar-tab > button:enabled:hover {
+  cursor: pointer;
+}
+.sidebar-tab > button > svg:first-child:not(.tab-pin) {
+  width: 16px;
+  height: 16px;
+}
+.sidebar-tab > .sidebar-more {
+  position: absolute;
+  inset-inline-end: 3px;
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  opacity: 0;
+  pointer-events: none;
+}
+.sidebar-tab:is(:hover, :focus-within, :has(.sidebar-more[aria-expanded="true"])) > .sidebar-more {
+  opacity: 1;
+  pointer-events: auto;
+  background: var(--paper);
+}
+.sidebar-action-menu {
+  width: 210px;
+  max-height: min(320px, 90vh);
+  overflow: auto;
+}
+.sidebar-action-menu button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .sidebar-tab:hover {
   background: var(--hover);
 }
 .sidebar-tab.active {
-  background: var(--selected);
+  background: color-mix(in srgb, var(--project-color, #c56a44) 12%, var(--chrome-dark));
+  box-shadow: inset 2px 0 var(--project-color, #c56a44);
   color: var(--strong);
   font-weight: 540;
 }

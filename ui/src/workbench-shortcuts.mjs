@@ -73,7 +73,10 @@ export function resolveWorkbenchShortcut(
   if (key === "o") {
     return event.shiftKey ? { type: "show-favorites" } : { type: "open-project" };
   }
-  if (key === "t" && !event.shiftKey) return { type: "new-page" };
+  if (key === "t" && isMac && !event.altKey && !event.ctrlKey) {
+    return { type: event.shiftKey ? "new-page" : "new-shell" };
+  }
+  if (key === "t" && !isMac && !event.shiftKey) return { type: "new-page" };
   if (key === "n" && event.shiftKey) return { type: "new-incognito" };
   if (key === "d" && !event.shiftKey) return { type: "add-favorite" };
   if ((isMac && key === "y" && !event.shiftKey) || (!isMac && key === "h" && !event.shiftKey)) {

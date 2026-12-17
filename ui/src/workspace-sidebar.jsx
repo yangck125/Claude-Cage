@@ -8,6 +8,7 @@ import {
   FileCode2,
   Folder,
   Globe2,
+  LayoutGrid,
   Monitor,
   MoreHorizontal,
   Network,
@@ -22,7 +23,8 @@ import {
   RefreshCw,
   Settings,
   Server,
-  SquareTerminal,
+  Search,
+  ChevronDown,
   Trash2,
   UsersRound,
 } from "lucide-react";
@@ -31,10 +33,30 @@ import claudeLogo from "./claude-logo.svg";
 import { dropAfter, isClientProjectPath, moveItem, orderedProjects as sortProjects, projectAppearance, projectName } from "./workspace-state.mjs";
 import { ProjectAppearanceDialog, ProjectIcon } from "./project-appearance";
 import { WorkspaceTabs } from "./workspace-tabs";
+import { clientStorageKey, getClientContext } from "./client-context.mjs";
 import { SESSION_PREVIEW_LIMIT, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
 import { AccountMenu } from "./account";
 import { useSSHNavigation } from "./remote-hosts";
 import { useTranslation } from "./interface-language.mjs";
+
+function SidebarTools({ storageKey, children }) {
+  const tr = useTranslation();
+  const [expanded, setExpanded] = useState(() => {
+    try { return localStorage.getItem(storageKey) === "open"; }
+    catch { return false; }
+  });
+  function toggle() {
+    setExpanded(!expanded);
+    try { localStorage.setItem(storageKey, expanded ? "closed" : "open"); }
+    catch { /* Keep the choice for this window when storage is unavailable. */ }
+  }
+  return <>
+    <button type="button" className="sidebar-link sidebar-tools-toggle" aria-expanded={expanded} onClick={toggle}>
+      <LayoutGrid size={16} />{tr("工具")}<ChevronDown size={13} />
+    </button>
+    {expanded && children}
+  </>;
+}
 
 function ProjectActionMenu({
   menu,
@@ -222,6 +244,7 @@ export function WorkspaceSidebar({
   projectAppearances = {},
   tabs,
   sessions = [],
+  shellLinks,
   sessionError,
   sessionRefreshing,
   onSessionRefresh,
@@ -282,6 +305,10 @@ export function WorkspaceSidebar({
 }) {
   const tr = useTranslation();
   const ssh = useSSHNavigation();
+  const client = getClientContext();
+  const toolsKey = clientStorageKey("cage-sidebar-tools", client);
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLocaleLowerCase();
   const [collapsed, setCollapsed] = useState({});
   const [allSessionsShown, setAllSessionsShown] = useState({});
   const [projectMenu, setProjectMenu] = useState(null);
@@ -372,8 +399,19 @@ export function WorkspaceSidebar({
           <PanelLeftClose size={17} />
         </button>
       </div>
+      <label className="sidebar-search">
+        <Search size={14} />
+        <input type="search" aria-label={tr("搜索标签页")} placeholder={tr("搜索标签页")} value={search}
+          onChange={event => setSearch(event.target.value)}
+          onKeyDown={event => { if (event.key === "Escape") setSearch(""); }} />
+      </label>
       <nav className="sidebar-navigation" aria-label={tr("主导航")}>
-        {ssh && <button className="sidebar-link ssh-navigation" onClick={ssh.open} aria-label={tr("SSH 主机")}><Server size={17} />SSH</button>}
+        {ssh && <button className="sidebar-link ssh-navigation" onClick={ssh.open} aria-label={tr("SSH 主机")} title={client.name || tr("SSH 主机")}>
+          <Server size={16} /><span>{client.mode === "remote" ? client.name || "SSH" : "SSH"}</span>
+          {client.mode === "remote" && <><small>SSH</small><i className={client.connection?.state === "connected" ? "status-dot open" : "status-dot"} /></>}
+          <ChevronDown size={13} />
+        </button>}
+        <SidebarTools key={toolsKey} storageKey={toolsKey}>
         <div className={`sidebar-browser-row ${!desktopOpen && !home && tabs.some((tab) => tab.id === active && tab.kind !== "terminal") ? "selected" : ""}`}>
           <button
             className="sidebar-link"
@@ -454,6 +492,7 @@ export function WorkspaceSidebar({
             )}
           </>
         )}
+        </SidebarTools>
       </nav>
       <div className="sidebar-scroll" ref={scroll}>
         <div className="sidebar-section-heading">
@@ -507,12 +546,16 @@ export function WorkspaceSidebar({
           const pinned = pinnedSet.has(path);
           const appearance = projectAppearance(projectAppearances, path);
           const rows = projectSessionRows(tabs.filter(tab => tab.kind === "terminal" && folders.includes(tab.workspace)),
-            sessions.filter(session => folders.includes(session.workspace)), saved, saved.sessionOrder?.[path], sessionBaseline.current);
+            sessions.filter(session => folders.includes(session.workspace)), saved, saved.sessionOrder?.[path], sessionBaseline.current,
+            shellLinks);
           const rowMetadata = { ...saved };
           for (const row of rows) rowMetadata[row.id] = { ...saved[row.id], pinned: row.sessionPinned };
-          const expanded = !collapsed[path];
+          const expanded = Boolean(query) || !collapsed[path];
           const showAllSessions = Boolean(allSessionsShown[path]);
-          const visibleRows = previewSessionRows(rows, active, showAllSessions);
+          const visibleRows = query ? rows.filter(row =>
+            [project, row.title, row.linkedSession?.title, saved[row.id]?.title].some(value => value?.toLocaleLowerCase().includes(query))
+          ) : previewSessionRows(rows, active, showAllSessions);
+          if (query && !visibleRows.length) return null;
           return (
             <section
               className="sidebar-project"
@@ -608,7 +651,7 @@ export function WorkspaceSidebar({
                     onNewTerminal(path, event.currentTarget);
                   }}
                 >
-                  <SquareTerminal size={15} />
+                  <Plus size={15} />
                 </button>
                 <button
                   type="button"
@@ -668,7 +711,7 @@ export function WorkspaceSidebar({
                       splitDrag={splitDrag}
                     />
                   )}
-                  {(showAllSessions ? rows.length > SESSION_PREVIEW_LIMIT : rows.length > visibleRows.length) && (
+                  {!query && (showAllSessions ? rows.length > SESSION_PREVIEW_LIMIT : rows.length > visibleRows.length) && (
                     <button
                       className="project-session-toggle"
                       aria-expanded={showAllSessions}
@@ -688,7 +731,8 @@ export function WorkspaceSidebar({
             </section>
           );
         })}
-        {!!otherTerminals.length && (
+        {query && <p className="sidebar-empty sidebar-search-empty">{tr("没有匹配的标签页")}</p>}
+        {!!otherTerminals.length && !query && (
           <section className="sidebar-project sidebar-other-terminals" aria-label={tr("其他终端")}>
             <div className="sidebar-section-heading"><span>{tr("其他终端")}</span></div>
             <WorkspaceTabs

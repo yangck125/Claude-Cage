@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  existingProject,
   isClientProjectPath,
   mergeBrowserTabs,
   mergeTabs,
@@ -11,10 +12,45 @@ import {
   readProjectAppearances,
   setProjectAppearance,
   sameState,
+  shellTabLabels,
   shouldShowBrowserError,
   tabName,
   togglePinnedProject,
 } from "./workspace-state.mjs";
+
+test("shell labels respect custom titles and don't depend on drag or catalog order", () => {
+  const tabs = [8, 4, 2].map(n => ({ id: String(n), kind: "terminal", terminalKind: "shell",
+    title: "终端 " + n, workspace: "/src/demo" }));
+  const saved = { "2": { title: "build" }, "4": { pinned: true } };
+  const labels = shellTabLabels(tabs, saved);
+  assert.equal(labels["2"].title, "build");
+  assert.deepEqual(labels["4"], { pinned: true, title: "Terminal" });
+  assert.equal(labels["8"].title, "Terminal 2");
+  assert.deepEqual(shellTabLabels([...tabs].reverse(), saved), labels);
+  assert.equal(saved["4"].title, undefined);
+});
+
+test("live names reserve their terminal number per project and never overwrite saved names", () => {
+  const tabs = [2, 4, 5, 8].map(n => ({ id: String(n), title: "终端 " + n, terminalKind: "shell",
+    workspace: n === 8 ? "/other" : "/demo" }));
+  const saved = { "2": { title: "Terminal" } };
+  const titles = () => tabs.map(tab => shellTabLabels(tabs, saved)[tab.id].title);
+  assert.deepEqual(titles(), ["Terminal", "Terminal 2", "Terminal 3", "Terminal"]);
+  tabs[1].claudeName = "项目检查";
+  assert.deepEqual(titles(), ["Terminal", "项目检查", "Terminal 3", "Terminal"]);
+  delete tabs[1].claudeName;
+  assert.equal(titles()[1], "Terminal 2");
+  assert.equal(saved["4"], undefined);
+});
+
+test("duplicate default folders resolve the existing project without matching subfolders", () => {
+  const group = { name: "Demo", folders: ["/home/me/demo", "/data"] };
+  for (const path of ["/home/me/demo", "/home//me/demo/", "/home/me/./demo/a/..", "/data"]) {
+    assert.equal(existingProject([group], path), group);
+  }
+  assert.equal(existingProject([group], "/home/me/demo/src"), undefined);
+  assert.equal(existingProject([group], ""), undefined);
+});
 
 test("tabName translates the default Claude sign-in title and preserves custom titles", () => {
   const title = "Claude 账号登录";

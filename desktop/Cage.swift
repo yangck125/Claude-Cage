@@ -143,7 +143,9 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         makeMenus()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Cage"
-        window.titlebarAppearsTransparent = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.titlebarSeparatorStyle = .none
         window.backgroundColor = .windowBackgroundColor
         window.minSize = NSSize(width: 820, height: 580)
         window.isReleasedWhenClosed = false
@@ -199,7 +201,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         if notificationsAvailable {
             UNUserNotificationCenter.current().delegate = self
         }
-        bootstrap()
+        bootstrap(preferredHost: UserDefaults.standard.string(forKey: "StartupSSHHostID"))
     }
     private func makeMenus() {
         let main = NSMenu()
@@ -224,7 +226,9 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let file = NSMenu(title: CageLanguage.text("文件"))
         file.addItem(withTitle: CageLanguage.text("打开项目…"), action: #selector(openProject), keyEquivalent: "o")
         file.addItem(.separator())
-        file.addItem(withTitle: CageLanguage.text("新建网页"), action: #selector(newTab), keyEquivalent: "t")
+        file.addItem(withTitle: CageLanguage.text("普通终端"), action: #selector(newShell), keyEquivalent: "t")
+        let page = file.addItem(withTitle: CageLanguage.text("新建网页"), action: #selector(newTab), keyEquivalent: "t")
+        page.keyEquivalentModifierMask = [.command, .shift]
         let terminal = file.addItem(withTitle: CageLanguage.text("新建终端"), action: #selector(newTerminal), keyEquivalent: "\r")
         terminal.keyEquivalentModifierMask = [.command, .shift]
         file.addItem(withTitle: CageLanguage.text("关闭当前标签"), action: #selector(closeTab), keyEquivalent: "w")
@@ -296,6 +300,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
     @objc private func openProject() { action("openProject") }
     @objc private func newTab() { action("newTab") }
+    @objc private func newShell() { action("newShell") }
     @objc private func newTerminal() { action("newTerminal") }
     @objc private func closeTab() { action("closeTab") }
     @objc private func closeWindow() { window.close() }
@@ -325,7 +330,19 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "cage")
-        config.userContentController.addUserScript(WKUserScript(source: "window.cageNativeIMEAvailable = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        let inputScript = """
+        window.cageNativeIMEAvailable = true;
+        // xterm 6 finalizes the preedit on an unrecognized modifier, then sends
+        // it again when WebKit fires compositionend during input source changes.
+        window.addEventListener('keydown', event => {
+            if (!event.isComposing || !event.target.classList?.contains('xterm-helper-textarea')) return;
+            const switchSpace = event.code === 'Space' && (event.ctrlKey || event.metaKey);
+            if (switchSpace || event.key === 'Meta' || event.key === 'Fn' || event.code === 'Fn') {
+                event.stopPropagation();
+            }
+        }, true);
+        """
+        config.userContentController.addUserScript(WKUserScript(source: inputScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let fresh = WKWebView(frame: .zero, configuration: config)
         fresh.navigationDelegate = self
         fresh.uiDelegate = self
@@ -356,11 +373,58 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         }
     }
     private func action(_ name: String) { webView.evaluateJavaScript("window.cageNativeAction?.('\(name)')", completionHandler: nil) }
+    // Select a saved SSH profile on application launch, before opening the first WebView.
+    private static func selectStartupHost(_ host: String, executable: URL) throws {
+        func request(_ path: String, _ body: [String: String]? = nil) throws -> [String: Any] {
+            let task = Process()
+            task.executableURL = executable
+            task.arguments = ["agent", "request", body == nil ? "GET" : "POST", "/api/client/" + path, "--scope", "desktop"]
+            task.standardInput = FileHandle.nullDevice
+            let input = Pipe()
+            if let body {
+                task.arguments! += ["--input", "-"]
+                task.standardInput = input
+                input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: body))
+                input.fileHandleForWriting.closeFile()
+            }
+            let output = Pipe()
+            task.standardOutput = output
+            task.standardError = FileHandle.nullDevice
+            try task.run()
+            let bytes = output.fileHandleForReading.readDataToEndOfFile()
+            task.waitUntilExit()
+            guard task.terminationStatus == 0,
+                  let response = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  let data = response["data"] as? [String: Any], let result = data["body"] as? [String: Any]
+            else { throw NSError(domain: "CageStartupSSH", code: 1) }
+            return result
+        }
+        let context = try request("context")
+        guard context["mode"] as? String != "remote", context["candidate"] == nil,
+              let generation = context["connection_id"] as? String else { return }
+        let candidate = try request("candidate", ["mode": "remote", "host_id": host, "connection_id": generation])
+        guard let id = candidate["id"] as? String else { return }
+        let route = ["connection_id": generation, "candidate_id": id]
+        let deadline = ProcessInfo.processInfo.systemUptime + 18
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let state = try request("context")
+            guard let pending = state["candidate"] as? [String: Any], pending["id"] as? String == id,
+                  let connection = pending["connection"] as? [String: Any] else { return }
+            switch connection["state"] as? String {
+            case "connected":
+                _ = try request("commit", route.merging(["local_action": "keep"]) { _, new in new })
+                return
+            case "connecting": Thread.sleep(forTimeInterval: 0.35)
+            default: return // Leave connection errors and fingerprint requests available in the chooser.
+            }
+        }
+        _ = try request("cancel", route)
+    }
     private enum DesktopFailure: Error {
         case code(String)
         case reported(String)
     }
-    private func requestEntry(options: [String] = [], _ completion: @escaping (Result<DesktopEntry, DesktopFailure>) -> Void) {
+    private func requestEntry(options: [String] = [], preferredHost: String? = nil, _ completion: @escaping (Result<DesktopEntry, DesktopFailure>) -> Void) {
         guard let executable = Bundle.main.url(forResource: "cage", withExtension: nil) else {
             completion(.failure(.code("launch=missing"))); return
         }
@@ -390,6 +454,10 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                     return
                 }
                 guard let raw = result?["url"] as? String, let url = URL(string: raw), url.scheme == "http", url.host == "localhost", url.port != nil, url.fragment?.isEmpty == false else { throw DesktopFailure.code("stdout=invalid-entry") }
+                if status == "ready", let host = preferredHost, UUID(uuidString: host) != nil {
+                    do { try Self.selectStartupHost(host, executable: executable) }
+                    catch { CageDiagnostics.record("Startup SSH selection failed") }
+                }
                 DispatchQueue.main.async { completion(.success(DesktopEntry(status:status, url:url, message:""))) }
             } catch {
                 let failure = error as? DesktopFailure ?? .code("launch=\((error as NSError).code)")
@@ -397,13 +465,13 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             }
         }
     }
-    private func bootstrap(options: [String] = []) {
+    private func bootstrap(options: [String] = [], preferredHost: String? = nil) {
         bootstrapGeneration += 1
         let generation = bootstrapGeneration
         loading.stringValue = options.contains("--complete-update") ? CageLanguage.text("正在停止环境并切换到新版后台…") : CageLanguage.text("正在启动 Cage 工作台…")
         loading.isHidden = false; retry.isHidden = true; webView.isHidden = true
         completeUpdateButton.isHidden = true; existingEnvironmentButton.isHidden = true
-        requestEntry(options: options) { result in
+        requestEntry(options: options, preferredHost: preferredHost) { result in
             guard generation == self.bootstrapGeneration else { return }
             switch result {
             case .success(let entry):
