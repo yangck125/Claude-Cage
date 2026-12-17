@@ -269,6 +269,17 @@
 .workbench-shell .account-trigger-name { gap: 1px; }
 .workbench-shell .account-trigger-name strong { font-size: .86rem; }
 
+.workbench-shell[data-narrow-sidebar] .sidebar-top .sidebar-brand span,
+.workbench-shell[data-narrow-sidebar] .account-trigger-name { display: none; }
+.workbench-shell[data-narrow-sidebar] .sidebar-top { padding-inline: 4px 0; }
+.workbench-shell[data-narrow-sidebar] .sidebar-top .ssh-navigation { padding-inline: 3px; gap: 4px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-footer-actions { gap: 2px; }
+.workbench-shell[data-narrow-sidebar] .account-trigger { padding-inline: 4px; gap: 3px; justify-content: flex-start; }
+.workbench-shell[data-narrow-sidebar] .project-disclosure,
+.workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-link { padding-inline: 4px; gap: 5px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-tab > button[role="tab"] { padding-inline: 5px 23px; gap: 5px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-navigation { grid-template-columns: minmax(0, 1fr); }
+
 /* Portal menus float over the sidebar and keep the terminal's grid size stable. */
 #terminal-create-menu {
   position: fixed;

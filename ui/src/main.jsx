@@ -2114,7 +2114,8 @@ function App() {
     if (event.button !== 0) return;
     event.preventDefault();
     const rtl = document.documentElement.dir === "rtl";
-    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: shownSidebarWidth, rtl, latest: shownSidebarWidth };
+    const startWidth = event.currentTarget.previousElementSibling?.getBoundingClientRect().width || shownSidebarWidth;
+    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, rtl, latest: startWidth };
     setSidebarResizing(true);
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* noop */ }
   };
@@ -2163,6 +2164,7 @@ function App() {
     <div className={`app ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       <div
         className={`workbench-shell ${sidebarResizing ? "sidebar-resizing" : ""}`}
+        data-narrow-sidebar={shownSidebarWidth < 196 || undefined}
         style={sidebarWidth === DEFAULT_SIDEBAR_WIDTH ? undefined : { "--sidebar-width": `${shownSidebarWidth}px` }}
         inert={settingsOpen || undefined}
       >

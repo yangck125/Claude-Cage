@@ -17,7 +17,8 @@ test("clampSidebarWidth enforces min, max, viewport cap and invalid fallbacks", 
   assert.equal(clampSidebarWidth(340.4, 1440), 340);
   assert.equal(maxSidebarWidth(800), 384);
   assert.equal(clampSidebarWidth(500, 800), 384);
-  assert.equal(maxSidebarWidth(360), MIN_SIDEBAR_WIDTH);
+  assert.equal(maxSidebarWidth(360), 172);
+  assert.equal(maxSidebarWidth(280), MIN_SIDEBAR_WIDTH);
 });
 
 test("nextSidebarWidth respects LTR and RTL drag directions", () => {
@@ -25,4 +26,7 @@ test("nextSidebarWidth respects LTR and RTL drag directions", () => {
   assert.equal(nextSidebarWidth(272, -48, false, 1440), 224);
   assert.equal(nextSidebarWidth(272, -48, true, 1440), 320);
   assert.equal(nextSidebarWidth(272, 48, true, 1440), 224);
+  assert.equal(nextSidebarWidth(216, -56, false, 1440), 160);
+  assert.equal(nextSidebarWidth(216, -300, false, 1440), 144);
+  assert.equal(nextSidebarWidth(216, 300, true, 1440), 144);
 });

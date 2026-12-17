@@ -1,5 +1,5 @@
 export const DEFAULT_SIDEBAR_WIDTH = 272;
-export const MIN_SIDEBAR_WIDTH = 216;
+export const MIN_SIDEBAR_WIDTH = 144;
 export const MAX_SIDEBAR_WIDTH = 520;
 export const SIDEBAR_WIDTH_STEP = 16;
 
@@ -18,5 +18,5 @@ export function clampSidebarWidth(value, viewportWidth) {
 
 export function nextSidebarWidth(startWidth, deltaX, rtl, viewportWidth) {
   const signedDelta = rtl ? -deltaX : deltaX;
-  return clampSidebarWidth(startWidth + signedDelta, viewportWidth);
+  return clampSidebarWidth(Math.max(MIN_SIDEBAR_WIDTH, startWidth + signedDelta), viewportWidth);
 }
