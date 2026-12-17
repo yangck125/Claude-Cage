@@ -156,11 +156,27 @@
   color: color-mix(in srgb, var(--sidebar-ink) 83%, var(--frame));
 }
 .workbench-shell .sidebar-link > svg { width: 15px; height: 15px; stroke-width: 1.7; color: var(--quiet); }
-.workbench-shell .ssh-navigation { font-weight: 550; }
+.workbench-shell .sidebar-top .ssh-navigation {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 24px;
+  gap: 5px;
+  margin-inline-end: auto;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sidebar-ink);
+  font-size: .86rem;
+  font-weight: 520;
+}
+.workbench-shell .sidebar-top .ssh-navigation:is(:hover, [aria-expanded="true"]) { background: var(--wash); }
+.ssh-navigation svg { flex: none; color: var(--quiet); }
+.ssh-navigation .status-dot { flex: none; }
 .sidebar-tools-toggle > svg:last-child { margin-inline-start: auto; }
 .sidebar-tools-toggle[aria-expanded="false"] > svg:last-child { transform: rotate(-90deg); }
 .sidebar-tools-toggle[aria-expanded="false"]:dir(rtl) > svg:last-child { transform: rotate(90deg); }
-.ssh-navigation small { margin-inline-start: auto; font-size: .73rem; color: var(--quiet); font-weight: 450; }
 .workbench-shell .status-dot.open { width: 6px; height: 6px; box-shadow: none; }
 .workbench-shell .sidebar-scroll { margin-inline-end: -8px; padding-inline-end: 8px; }
 .workbench-shell .sidebar-section-heading { height: 27px; font-size: .77rem; letter-spacing: 0; font-weight: 520; color: var(--quiet); }

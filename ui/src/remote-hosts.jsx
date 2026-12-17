@@ -7,10 +7,11 @@ import React, {
   useState,
 } from "react";
 import {
-  ArrowLeft,
   Check,
   Computer,
+  FolderInput,
   LoaderCircle,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Server,
@@ -185,6 +186,21 @@ export function ClientRoot({ children }) {
   );
 }
 
+function HostPicker({ ready, anchor, onClose, children }) {
+  const tr = useTranslation();
+  if (ready) {
+    return <Modal title="SSH 主机" anchor={anchor} onClose={onClose}>
+      <div className="ssh-switcher">{children}</div>
+    </Modal>;
+  }
+  return <aside className="workspace-sidebar ssh-sidebar" aria-label={tr("SSH 主机")}>
+    <div className="sidebar-top">
+      <span className="sidebar-brand"><Server size={18} />{tr("SSH 主机")}</span>
+    </div>
+    {children}
+  </aside>;
+}
+
 function Environment({ context, refresh, children }) {
   const tr = useTranslation();
   const gateway = Boolean(context.desktop_gateway);
@@ -195,6 +211,8 @@ function Environment({ context, refresh, children }) {
     gateway && local && context.connection?.state !== "connected";
   const ready = (local && !localLost) || active;
   const [expanded, setExpanded] = useState(false);
+  const pickerAnchor = useRef(null);
+  const [showDisconnect, setShowDisconnect] = useState(false);
   const [hosts, setHosts] = useState([]);
   const [selected, setSelected] = useState(context.host_id || recent());
   const [form, setForm] = useState(null);
@@ -343,11 +361,15 @@ function Environment({ context, refresh, children }) {
   }
   const closeSidebar = () => {
     secretForTrust.current = null;
+    pickerAnchor.current = null;
+    setShowDisconnect(false);
     setExpanded(false);
     setPassword("");
     setError("");
   };
-  const openSidebar = () => {
+  const openSidebar = (event) => {
+    pickerAnchor.current = event?.currentTarget || null;
+    setShowDisconnect(false);
     setExpanded(true);
     setError("");
   };
@@ -404,6 +426,7 @@ function Environment({ context, refresh, children }) {
     );
     setDecision(null);
     setPassword("");
+    setExpanded(false);
     await refresh();
   }
   async function verified(pending) {
@@ -511,7 +534,8 @@ function Environment({ context, refresh, children }) {
     setSelected(item.id);
     setPassword("");
     setError("");
-    openSidebar();
+    setShowDisconnect(false);
+    setExpanded(true);
   };
   // A normal app launch may start the local workbench. A window opened by
   // cage up can only attach to the controller the chooser has observed.
@@ -536,6 +560,34 @@ function Environment({ context, refresh, children }) {
     </button>
   );
   const modalOpen = Boolean(form || importSSH || remove || stop || decision);
+  const hostActions = <>
+    <div className="ssh-list-heading">
+      {!ready && <span>{tr("已保存的主机")}</span>}
+      <button
+        className={ready ? "ssh-add-host" : "icon-button"}
+        aria-label={tr("添加远程主机")}
+        title={tr("添加远程主机")}
+        disabled={Boolean(busy)}
+        onClick={() => setForm({ host: null })}
+      >
+        <Plus size={16} />
+        {ready && tr("添加远程主机")}
+      </button>
+      <button
+        className="icon-button"
+        aria-label={tr("刷新")}
+        title={tr("刷新")}
+        disabled={Boolean(busy) || verifying}
+        onClick={() => act("refresh-hosts", refreshHosts)}
+      >
+        <RefreshCw size={16} className={busy === "refresh-hosts" ? "spin" : undefined} />
+      </button>
+    </div>
+    <button className="ssh-import" disabled={Boolean(busy) || verifying} onClick={() => setImportSSH(true)}>
+      {ready && <FolderInput size={15} />}
+      {tr("导入本机 SSH 配置")}
+    </button>
+  </>;
   const decisionBusy = busy === "commit" || busy === "cancel";
   const cancelDecision = () => act("cancel", () => cancel(decision.pending));
   const unlockButton = localLocked && (
@@ -587,7 +639,7 @@ function Environment({ context, refresh, children }) {
             {remote ? tr("SSH · 云端运行") : tr("当前工作环境")}
           </span>
         )}
-        {ready && !showHosts && (
+        {ready && (
           <button className="ssh-fallback" onClick={openSidebar}>
             <Server size={15} />
             {tr("SSH 主机")}
@@ -629,64 +681,22 @@ function Environment({ context, refresh, children }) {
       <div
         className="client-stage"
         inert={modalOpen || undefined}
-        data-environment-dialog={modalOpen || undefined}
+        data-environment-dialog={modalOpen || (ready && showHosts) || undefined}
       >
         {showHosts && (
-          <aside
-            className="workspace-sidebar ssh-sidebar"
-            aria-label={tr("SSH 主机")}
-          >
-            <div className="sidebar-top">
-              <span className="sidebar-brand">
-                <Server size={18} />
-                {tr("SSH 主机")}
-              </span>
-              {ready && (
-                <button
-                  className="icon-button"
-                  disabled={Boolean(busy) || verifying}
-                  onClick={closeSidebar}
-                  aria-label={tr("返回工作台侧栏")}
-                >
-                  <ArrowLeft size={16} />
-                </button>
-              )}
-            </div>
+          <HostPicker ready={ready} anchor={pickerAnchor.current} onClose={busy || verifying ? undefined : closeSidebar}>
             <div className="ssh-sidebar-body">
-              <div className="ssh-list-heading">
-                <span>{tr("已保存的主机")}</span>
-                <button
-                  className="icon-button"
-                  aria-label={tr("刷新")}
-                  title={tr("刷新")}
-                  disabled={Boolean(busy) || verifying}
-                  onClick={() => act("refresh-hosts", refreshHosts)}
-                >
-                  <RefreshCw size={16} className={busy === "refresh-hosts" ? "spin" : undefined} />
-                </button>
-                <button
-                  className="icon-button"
-                  aria-label={tr("添加远程主机")}
-                  title={tr("添加远程主机")}
-                  disabled={Boolean(busy)}
-                  onClick={() => setForm({ host: null })}
-                >
-                  <Plus size={16} />
-                </button>
-              </div>
-              <button disabled={Boolean(busy) || verifying} onClick={() => setImportSSH(true)}>
-                {tr("导入本机 SSH 配置")}
-              </button>
+              {!ready && hostActions}
               {hosts.map((item) => {
                 const isSelected = selected === item.id;
                 const isConnected = context.host_id === item.id && active;
                 return (
-                  <div className={`ssh-host-item${isSelected ? " is-selected" : ""}`} key={item.id}>
+                  <div className={`ssh-host-item${isSelected ? " is-selected" : ""}`} key={item.id} data-connected={isConnected || undefined}>
                     <button
                       className={`ssh-host-row ${isSelected ? "selected" : ""}`}
                       aria-pressed={isSelected}
                       disabled={Boolean(busy) || verifying}
-                      onClick={() => choose(item)}
+                      onClick={() => isConnected ? closeSidebar() : choose(item)}
                     >
                       <Server size={15} />
                       <span>
@@ -699,7 +709,15 @@ function Environment({ context, refresh, children }) {
                         <Check size={15} aria-label={tr("已连接")} />
                       )}
                     </button>
-                    {isSelected && host && (
+                    {isConnected && <button className="icon-button ssh-more" aria-label={tr("所选主机操作")}
+                      aria-expanded={showDisconnect} disabled={Boolean(busy) || verifying}
+                      onClick={() => {
+                        if (!isSelected) choose(item);
+                        setShowDisconnect(!isSelected || !showDisconnect);
+                      }}>
+                      <MoreHorizontal size={16} />
+                    </button>}
+                    {isSelected && host && (!hostConnected || showDisconnect) && (
                       <section className="ssh-host-actions ssh-host-actions--inline" aria-label={tr("所选主机操作")}>
                         {host.auth.kind === "key_file" && !hostConnected && (
                           <label>
@@ -743,9 +761,9 @@ function Environment({ context, refresh, children }) {
                             </button>
                           )
                         )}
-                        <div className="remote-button-row">
+                        {!hostConnected && <div className="remote-button-row">
                           <button
-                            disabled={Boolean(busy) || hostConnected || verifying}
+                            disabled={Boolean(busy) || verifying}
                             onClick={() =>
                               act("edit", async () => {
                                 if (candidate?.connection.host_id === host.id)
@@ -757,7 +775,7 @@ function Environment({ context, refresh, children }) {
                             {tr("编辑")}
                           </button>
                           <button
-                            disabled={Boolean(busy) || hostConnected || verifying}
+                            disabled={Boolean(busy) || verifying}
                             onClick={() =>
                               act("remove-prompt", async () => {
                                 if (candidate?.connection.host_id === host.id)
@@ -768,13 +786,13 @@ function Environment({ context, refresh, children }) {
                           >
                             {tr("移除连接")}
                           </button>
-                        </div>
+                        </div>}
                       </section>
                     )}
                   </div>
                 );
               })}
-              {!hosts.length && (
+              {!hosts.length && !ready && (
                 <div className="ssh-empty">
                   <p>{tr("还没有远程主机")}</p>
                   <button onClick={() => setForm({ host: null })}>
@@ -844,11 +862,12 @@ function Environment({ context, refresh, children }) {
                   </button>
                 </>
               )}
+              {ready && hostActions}
             </div>
-          </aside>
+          </HostPicker>
         )}
         {ready ? (
-          <div className="client-workbench">{children}</div>
+          <div className="client-workbench" inert={showHosts || undefined}>{children}</div>
         ) : defaultLocal && !error && candidate?.connection?.state !== "failed" && !expanded ? (
           <div className="client-loading" role="status">{tr("正在打开 Cage 工作台…")}</div>
         ) : (

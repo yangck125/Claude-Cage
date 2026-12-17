@@ -22,7 +22,6 @@ import {
   Power,
   RefreshCw,
   Settings,
-  Server,
   Search,
   ChevronDown,
   Trash2,
@@ -372,7 +371,6 @@ export function WorkspaceSidebar({
     if (activeWorkspace)
       setCollapsed((previous) => ({ ...previous, [activeWorkspace]: false }));
   }, [active, activeWorkspace]);
-  if (ssh?.expanded) return null;
   const healthy = ready && network.mode === "open";
   // Terminals whose project was removed still count toward the host limit and must stay closable.
   const otherTerminals = projectSessionRows(unassignedTerminalTabs(tabs, projects, projectGroups), [], saved, undefined, sessionBaseline.current);
@@ -390,6 +388,13 @@ export function WorkspaceSidebar({
           <img className="brand-logo" src={logo} alt="" />
           <span>Cage</span>
         </button>
+        {ssh && <button type="button" className="ssh-navigation" onClick={ssh.open}
+          aria-label={tr("SSH 主机")} aria-haspopup="dialog" aria-expanded={ssh.expanded}
+          title={client.mode === "remote" ? client.name + " · SSH" : tr("本机环境")}>
+          {client.mode === "remote" && <i className={client.connection?.state === "connected" ? "status-dot open" : "status-dot"} />}
+          <span>{client.mode === "remote" ? client.name || "SSH" : tr("本机")}</span>
+          <ChevronDown size={12} />
+        </button>}
         <button
           className="icon-button"
           onClick={onCollapse}
@@ -406,11 +411,6 @@ export function WorkspaceSidebar({
           onKeyDown={event => { if (event.key === "Escape") setSearch(""); }} />
       </label>
       <nav className="sidebar-navigation" aria-label={tr("主导航")}>
-        {ssh && <button className="sidebar-link ssh-navigation" onClick={ssh.open} aria-label={tr("SSH 主机")} title={client.name || tr("SSH 主机")}>
-          <Server size={16} /><span>{client.mode === "remote" ? client.name || "SSH" : "SSH"}</span>
-          {client.mode === "remote" && <><small>SSH</small><i className={client.connection?.state === "connected" ? "status-dot open" : "status-dot"} /></>}
-          <ChevronDown size={13} />
-        </button>}
         <SidebarTools key={toolsKey} storageKey={toolsKey}>
         <div className={`sidebar-browser-row ${!desktopOpen && !home && tabs.some((tab) => tab.id === active && tab.kind !== "terminal") ? "selected" : ""}`}>
           <button
