@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { api, native, nativeAvailable, writeClipboard } from "./api";
 import { getClientContext, isRemoteClient } from "./client-context.mjs";
+import { WorkbenchPending } from "./remote-hosts";
 import logo from "./logo.png";
 import "./account.css";
 import { Modal } from "./modal";
@@ -233,15 +234,20 @@ export function AccountGate({ children }) {
       if (accepted === true) gateAcknowledged.current = true;
     }).catch(() => {});
   }, [Boolean(account), account?.unlocked, connectionError]);
+  const automaticID = account?.devices?.automatic;
+  const canAutoUnlock = automaticID && !account.unlocked && !account.require_authentication &&
+    !(account.trusted_login && localDesktop()) && deviceSupport?.supported && deviceSupport.device_status?.automatic === "available";
   useEffect(() => {
-    const id = account?.devices?.automatic;
-    if ((account?.trusted_login && localDesktop()) || !id || account.unlocked || account.require_authentication || !deviceSupport?.supported || deviceSupport.device_status?.automatic !== "available" || automaticAttempt.current === id) return;
-    automaticAttempt.current = id;
+    if (!canAutoUnlock || automaticAttempt.current === automaticID) return;
+    automaticAttempt.current = automaticID;
     setBusy(true);
     deviceAction("unlock", "automatic").catch((e) => setError(e.message)).finally(() => setBusy(false));
-  }, [account?.unlocked, account?.devices?.automatic, account?.require_authentication, deviceSupport]);
+  }, [canAutoUnlock, automaticID]);
   if (recovery) return <RecoveryKeyScreen />;
   if (account?.unlocked) return children;
+  const waitingForUnlock = isRemoteClient() && automaticID && !account.require_authentication &&
+    (deviceSupport === null || (canAutoUnlock && (automaticAttempt.current !== automaticID || busy)));
+  if (!connectionError && !error && (!account || waitingForUnlock)) return <WorkbenchPending />;
   if (recovering) return <AccountRecovery onBack={() => setRecovering(false)} onReset={() => { setRecovering(false); setPassword(""); setConfirmation(""); setRememberLogin(false); setError(""); }} />;
   const creating = account && !account.exists;
   const rememberThisDevice = rememberLogin ?? Boolean(creating || account?.trusted_login || account?.devices?.automatic);

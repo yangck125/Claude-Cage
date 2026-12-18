@@ -153,7 +153,6 @@ export function ClientRoot({ children }) {
       window.removeEventListener("cage-window-visibility", shown);
     };
   }, [refresh]);
-  if (!languageReady) return null;
   const reconnect = () => {
     setError("");
     if (nativeAvailable()) {
@@ -164,26 +163,28 @@ export function ClientRoot({ children }) {
   };
   return (
     <div className="client-shell">
+      {/* Keep the same spinner mounted through context, account and tab loading. */}
+      <div className="client-launch" role="status">
+        <LoaderCircle className="spin" size={18} />
+        {tr("正在打开工作台…")}
+      </div>
       {error && (
         <div className="client-error error-message" role="alert">
           {tr(error)}
           <button onClick={reconnect}>{tr("重新连接")}</button>
         </div>
       )}
-      {context ? (
+      {languageReady && context ? (
         <Environment context={context} refresh={refresh}>
           {children}
         </Environment>
-      ) : (
-        !error && (
-          <div className="client-loading">
-            <LoaderCircle className="spin" size={18} />
-            {tr("正在连接 Cage…")}
-          </div>
-        )
-      )}
+      ) : !error && <WorkbenchPending />}
     </div>
   );
+}
+
+export function WorkbenchPending() {
+  return <span hidden className="workbench-pending" />;
 }
 
 function HostPicker({ ready, anchor, onClose, children }) {
@@ -427,10 +428,9 @@ function Environment({ context, refresh, children }) {
         ? "local"
         : pending.connection?.host_id || pending.host_id || selected,
     );
-    setDecision(null);
-    setPassword("");
-    setExpanded(false);
-    await refresh();
+    // Commit already switched generations. Keep the picker in place until the
+    // new document takes over instead of exposing the previous workbench.
+    location.reload();
   }
   async function verified(pending) {
     if (pending.mode === "remote") {
@@ -894,7 +894,7 @@ function Environment({ context, refresh, children }) {
         {ready ? (
           <div className="client-workbench" inert={showHosts || undefined}>{children}</div>
         ) : showHosts ? null : defaultLocal && !error && candidate?.connection?.state !== "failed" ? (
-          <div className="client-loading" role="status">{tr("正在打开 Cage 工作台…")}</div>
+          <WorkbenchPending />
         ) : (
           <main className="environment-picker">
             <div className="environment-picker-header">

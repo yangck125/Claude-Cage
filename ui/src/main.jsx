@@ -72,6 +72,7 @@ import {
 import { ClaudeDesktop } from "./claude-desktop";
 import { ClaudeAccountsPanel, useClaudeAccounts } from "./claude-accounts";
 import { AccountProvider, AccountGate, useAccount } from "./account";
+import { WorkbenchPending } from "./remote-hosts";
 import { BrowserHeader, BrowserTabRail, TerminalHeader, ExpandSidebar, ExpandPane } from "./pane-headers";
 import { useDownloadNotifications, useDesktopFiles } from "./browser-downloads";
 import { BrowserUploads } from "./browser-uploads";
@@ -1323,7 +1324,10 @@ function App() {
   useEffect(() => {
     if (windowVisible) refreshStatus.current?.();
   }, [windowVisible]);
-  useWorkbenchReady(Boolean(settings && status && !fatal && !connectionError));
+  // The first terminal snapshot decides between the launcher and a saved tab.
+  const restoringTabs = home === null && status?.ready && running && !busy && !connectionError &&
+    !storageRecovery && !status.environment_update_required && !status.project_error && !status.job.error;
+  useWorkbenchReady(Boolean(settings && status && !restoringTabs && !fatal && !connectionError));
   const notificationPrefsRef = useRef(defaultNotificationPreferences);
   const notificationDedupRef = useRef(null);
   if (!notificationDedupRef.current) notificationDedupRef.current = createNotificationDeduplicator();
@@ -2084,13 +2088,13 @@ function App() {
       )}
     </>
   );
-  if (fatal)
+  if (fatal || (!status && connectionError))
     return (
       <>
         <div className="boot-screen">
           <Shield size={36} />
           <h1>{tr("连接 Cage 工作台")}</h1>
-          <p>{fatal}</p>
+          <p>{fatal || connectionError}</p>
           <p className="muted">
             {tr("请从 Cage 应用打开，或在终端运行") + " "}<code>cage desktop</code>。
           </p>
@@ -2106,20 +2110,8 @@ function App() {
         {dialogs}
       </>
     );
-  if (!status || !settings)
-    return (
-      <>
-        <div className="boot-screen">
-          <div className="brand-mark">C</div>
-          <h1>Cage</h1>
-          <p>
-            <LoaderCircle size={16} className="spin" />
-            {tr("正在连接工作区…")}
-          </p>
-        </div>
-        {dialogs}
-      </>
-    );
+  if (!status || !settings || restoringTabs)
+    return <><WorkbenchPending />{dialogs}</>;
   const currentSidebarMax = maxSidebarWidth(typeof window !== "undefined" ? window.innerWidth : 0);
   const launchReady = running && status.ready && !busy && !connectionError && !storageRecovery &&
     !status.storage_missing && !setupProgress && !status.environment_update_required && network.mode === "open";
