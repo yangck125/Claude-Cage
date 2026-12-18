@@ -20,6 +20,22 @@ enum CageDiagnostics {
 // the deltas, including momentum, through its normal wheel event path.
 private final class WorkbenchWebView: WKWebView {
     var preciseScrolling: Bool?
+    private var titlebarPress: NSEvent?
+
+    override func mouseDown(with event: NSEvent) {
+        titlebarPress = convert(event.locationInWindow, from: nil).y <= 45 ? event : nil
+        super.mouseDown(with: event)
+    }
+
+    func dragTitlebar() {
+        guard let event = titlebarPress, let window, event.window === window else { return }
+        titlebarPress = nil
+        if event.clickCount == 2 {
+            window.performZoom(nil)
+        } else if NSEvent.pressedMouseButtons & 1 != 0 {
+            window.performDrag(with: event)
+        }
+    }
 
     override func scrollWheel(with event: NSEvent) {
         let precise = event.hasPreciseScrollingDeltas
@@ -157,7 +173,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let mode = appearance["mode"] as? String ?? "system"
         NSApp.appearance = mode == "system" ? nil : NSAppearance(named: mode == "dark" ? .darkAqua : .aqua)
         makeMenus()
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Cage"
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -348,6 +364,13 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "cage")
         let inputScript = """
         window.cageNativeIMEAvailable = true;
+        window.cageTitlebar = true;
+        window.addEventListener('mousedown', event => {
+            if (!event.isTrusted || event.button !== 0 || event.clientY > 45) return;
+            if (!event.target.matches('.client-shell, .terminal-strip, .terminal-strip [role="tablist"], .sidebar-top, .workspace-sidebar')) return;
+            event.preventDefault();
+            window.webkit.messageHandlers.cage.postMessage({ action: 'dragTitlebar' });
+        });
         // xterm 6 finalizes the preedit on an unrecognized modifier, then sends
         // it again when WebKit fires compositionend during input source changes.
         window.addEventListener('keydown', event => {
@@ -681,6 +704,9 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let origin = message.frameInfo.securityOrigin
         guard message.webView === self.webView, message.frameInfo.isMainFrame, origin.protocol == "http", origin.host == "localhost", origin.port == expectedPort, let body = message.body as? [String:Any], let action = body["action"] as? String else { replyHandler(nil,"请求来源无效"); return }
         switch action {
+        case "dragTitlebar":
+            replyHandler(true, nil)
+            (webView as? WorkbenchWebView)?.dragTitlebar()
         case "remoteInput":
             replyHandler(nativeInput.handle(body), nil)
         case "accountDevice":

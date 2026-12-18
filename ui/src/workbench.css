@@ -8,6 +8,30 @@
   padding: 0 7px 0 0;
 }
 .client-shell:has(.ssh-navigation) > .client-toolbar { display: none; }
+/* Use the titlebar only when the strip is the first row of the window. */
+.client-shell[data-mac-titlebar] { padding-top: 28px; background: var(--sidebar, var(--chrome)); }
+.client-shell[data-mac-titlebar]:has(.terminal-strip):not(:has(> :is(.local-background, .client-error))) {
+  padding-top: 0;
+  --strip-top: 10px;
+  --window-controls: 86px;
+  --sidebar-inset: 28px;
+  /* Keep the SSH picker accessible when its sidebar button is hidden. */
+  &:has(.sidebar-collapsed) > .client-toolbar {
+    position: absolute;
+    left: 84px;
+    top: 10px;
+    z-index: 6;
+    height: 35px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+  }
+  & > .client-toolbar > :not(.ssh-fallback) { display: none; }
+  & .ssh-fallback { padding: 0; width: 28px; font-size: 0; gap: 0; border: 0; background: transparent; }
+  &:has(> .client-toolbar) { --window-controls: 112px; }
+}
+.workbench-shell .workspace-sidebar { padding-top: var(--sidebar-inset, 0); }
+.sidebar-collapsed .terminal-strip { padding-left: var(--window-controls, 10px); }
 .sidebar-collapsed .workbench-shell { padding-inline-start: 7px; }
 .workbench-shell .workbench-main { background: transparent; }
 .workbench-main > :is(.workspace, .management-page) {
@@ -137,17 +161,21 @@
 .environment-actions:not(:empty) { margin-top: 6px; padding: 5px 0 0 8px; border-top: 1px solid var(--line-subtle); }
 .environment-actions button { color: var(--danger); margin-inline-start: auto; }
 
-/* Project terminals share one tab bar. Keep enough width for a name and a close target. */
+/* The active tab and the work surface form a single sheet. */
 .terminal-strip, .terminal-strip [role="tablist"], .strip-item { display: flex; align-items: center; min-width: 0; }
 .terminal-strip {
-  height: 37px;
+  height: calc(35px + var(--strip-top, 3px));
   flex: none;
-  padding: 3px 6px 0;
-  gap: 4px;
+  padding: var(--strip-top, 3px) 8px 0 11px;
+  gap: 2px;
   color: var(--quiet);
 }
+.terminal-strip + .workspace { box-shadow: none; }
 .terminal-strip [role="tablist"] {
-  gap: 3px;
+  isolation: isolate;
+  scroll-padding-inline: 9px;
+  gap: 2px;
+  padding-inline: 9px;
   overflow-x: auto;
   scrollbar-width: none;
   height: 100%;
@@ -155,14 +183,32 @@
 .terminal-strip [role="tablist"]::-webkit-scrollbar { display: none; }
 .strip-item {
   position: relative;
-  flex: 0 1 184px;
-  min-width: 110px;
-  width: 184px;
+  flex: none;
+  max-width: min(238px, 62vw);
   height: 100%;
   border-radius: 9px 9px 0 0;
 }
-.strip-item:hover { background: var(--wash); }
-.strip-item:has([aria-selected="true"]) { background: var(--paper); color: var(--strong); }
+.strip-item:hover { color: var(--strong); background: var(--wash); }
+.strip-item:has([aria-selected="true"]) { color: var(--strong); background: transparent; }
+.strip-sheet {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--paper);
+  pointer-events: none;
+  z-index: -1;
+}
+.strip-sheet::before, .strip-sheet::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  background: radial-gradient(circle at var(--corner) top, transparent 8.5px, var(--paper) 9px);
+}
+.strip-sheet::before { right: 100%; --corner: left; }
+.strip-sheet::after { left: 100%; --corner: right; }
+.strip-item:not(:hover, :has([aria-selected="true"])) > button :is(svg, img) { opacity: .65; }
 .strip-item > button[role="tab"] {
   cursor: grab;
   touch-action: none;
@@ -171,15 +217,17 @@
   width: 100%;
   height: 100%;
   min-width: 0;
-  padding: 0 28px 0 11px;
+  padding: 0 29px 0 13px;
+  gap: 7px;
   justify-content: start;
-  font-size: .86rem;
-  font-weight: 480;
+  font-size: .893rem;
+  font-weight: 500;
   background: none;
   border: 0;
   color: inherit;
   outline-offset: -3px;
 }
+.strip-item > button[role="tab"]:hover:enabled { background: transparent; color: inherit; }
 .strip-item > button :is(svg, img) { flex: none; }
 .strip-item[data-dragging] > button[role="tab"] { cursor: grabbing; }
 .strip-item span, .ssh-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -193,7 +241,11 @@
   border-radius: 5px;
   color: var(--muted);
 }
-.strip-item:not(:hover, :focus-within, :has([aria-selected="true"])) .strip-close { visibility: hidden; }
+.strip-item:not(:hover, :focus-within, :has([aria-selected="true"])) .strip-close { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-strip [role="tablist"]:not(.is-dragging) .strip-item { transition: color 120ms, background-color 120ms; }
+  .strip-item .strip-close, .strip-item > button :is(svg, img) { transition: opacity 120ms; }
+}
 
 .workbench-shell .workspace-sidebar:not(.plugin-sidebar) { padding-inline: 8px; border: 0; }
 .workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; }

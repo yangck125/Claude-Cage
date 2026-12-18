@@ -12,8 +12,12 @@ function withinStrip(bounds, y) {
 }
 
 function stripPosition(start, x, scroll) {
-  const delta = x - start.startX + scroll - start.scroll;
-  return Math.max(0, Math.min(start.peers.length - 1, start.source + delta / start.step));
+  const { slots, direction } = start;
+  const delta = (x - start.startX + scroll - start.scroll) * direction;
+  const position = Math.max(slots[0], Math.min(slots.at(-1), delta));
+  let index = 0;
+  while (index + 1 < slots.length && position >= (slots[index] + slots[index + 1]) / 2) index++;
+  return { index, offset: position * direction };
 }
 
 export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, onCreate, onReorder, menu }) {
@@ -23,8 +27,25 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState(null);
   const landTabs = useReorderLanding(drag, "X");
+  const previousTab = useRef(null);
   useLayoutEffect(() => {
-    list.current.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const selected = list.current.querySelector('[aria-selected="true"]')?.parentElement;
+    const previous = previousTab.current;
+    previousTab.current = selected;
+    if (!selected) return;
+    selected.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (!previous?.isConnected || previous === selected || pointer.current ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const sheet = selected.querySelector(".strip-sheet");
+    const from = previous.getBoundingClientRect();
+    const to = selected.getBoundingClientRect();
+    if (!to.width || !from.width) return;
+    const distance = from.left - to.left + (from.width - to.width) / 2;
+    const animation = sheet.animate([
+      { transform: `translateX(${distance}px) scaleX(${from.width / to.width})` },
+      { transform: "none" },
+    ], { duration: 170, easing: "cubic-bezier(.2,.8,.2,1)" });
+    return () => animation.cancel();
   }, [active, tabs.length]);
 
   const startDrag = (event, id) => {
@@ -34,11 +55,18 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
     const peers = [...rail.children].filter(node => Boolean(saved[node.dataset.id]?.pinned) === Boolean(saved[id]?.pinned));
     if (peers.length < 2) return;
     const source = peers.findIndex(node => node.dataset.id === id);
-    // Equal-width flex slots. The signed spacing also handles RTL layouts.
-    const step = (peers.at(-1).offsetLeft - peers[0].offsetLeft) / (peers.length - 1);
-    if (!step || source < 0) return;
+    if (source < 0) return;
+    // A shorter tab lands flush with the far edge of the item it passes.
+    const direction = getComputedStyle(rail).direction === "rtl" ? -1 : 1;
+    const gap = parseFloat(getComputedStyle(rail).columnGap) || 0;
+    const widths = peers.map(node => node.getBoundingClientRect().width + gap);
+    const slots = [0];
+    for (let i = 1; i < peers.length; i++) {
+      slots.push(slots[i - 1] + (i <= source ? widths[i - 1] : widths[i]));
+    }
     pointer.current = {
-      id, pointerId: event.pointerId, peers, source, index: source, step,
+      id, pointerId: event.pointerId, peers, source, index: source, direction,
+      slots: slots.map(position => position - slots[source]), step: widths[source] * direction,
       startX: event.clientX, scroll: rail.scrollLeft,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -61,9 +89,8 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
     }
     start.lastFrame = time;
     const { peers, source, step } = start;
-    const position = inside ? stripPosition(start, start.x, rail.scrollLeft) : source;
-    const index = Math.round(position);
-    peers[source].style.transform = `translateX(${(position - source) * step}px)`;
+    const { index, offset } = inside ? stripPosition(start, start.x, rail.scrollLeft) : { index: source, offset: 0 };
+    peers[source].style.transform = `translateX(${offset}px)`;
     if (index === start.index) return;
     for (let i = Math.min(index, start.index); i <= Math.max(index, start.index); i++) {
       if (i === source) continue;
@@ -95,7 +122,7 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
     cancelAnimationFrame(start.frame);
     const rail = list.current;
     const valid = commit && !busy && withinStrip(rail.getBoundingClientRect(), event.clientY);
-    const index = valid ? Math.round(stripPosition(start, event.clientX, rail.scrollLeft)) : start.source;
+    const index = valid ? stripPosition(start, event.clientX, rail.scrollLeft).index : start.source;
     landTabs(start.peers);
     setDrag(null);
     if (index === start.source) return;
@@ -138,6 +165,7 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
         const archive = tab.cli_session_id && !tab.closed;
         return <div key={tab.id} className="strip-item" data-ended={tab.closed || undefined}
           data-id={tab.id} data-dragging={drag === tab.id || undefined}>
+          {selected && <div className="strip-sheet" aria-hidden="true" />}
           <button role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
             onPointerDown={event => startDrag(event, tab.id)} onPointerMove={moveDrag}
             onPointerUp={event => finishDrag(event, true)} onPointerCancel={event => finishDrag(event, false)}

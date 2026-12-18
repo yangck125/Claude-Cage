@@ -166,7 +166,7 @@ export function ClientRoot({ children }) {
     void retryRef.current?.();
   };
   return (
-    <div className="client-shell">
+    <div className="client-shell" data-mac-titlebar={window.cageTitlebar || undefined}>
       {/* Keep the same spinner mounted through context, account and tab loading. */}
       <div className="client-launch" role="status">
         <LoaderCircle className="spin" size={18} />
@@ -664,7 +664,7 @@ function Environment({ context, refresh, children }) {
           </span>
         )}
         {ready && (
-          <button className="ssh-fallback" onClick={openSidebar}>
+          <button className="ssh-fallback" title={tr("SSH 主机")} onClick={openSidebar}>
             <Server size={15} />
             {tr("SSH 主机")}
           </button>
