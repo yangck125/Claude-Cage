@@ -15,6 +15,22 @@ enum CageDiagnostics {
     }
 }
 
+// WebKit exposes both a wheel notch and a 40-point swipe as 40 CSS pixels.
+// Publish one marker per gesture or device change. WebKit still delivers
+// the deltas, including momentum, through its normal wheel event path.
+private final class WorkbenchWebView: WKWebView {
+    var preciseScrolling: Bool?
+
+    override func scrollWheel(with event: NSEvent) {
+        let precise = event.hasPreciseScrollingDeltas
+        if precise != preciseScrolling || event.phase.contains(.began) {
+            preciseScrolling = precise
+            evaluateJavaScript("window.cageScrollGesture = { precise: \(precise) };")
+        }
+        super.scrollWheel(with: event)
+    }
+}
+
 @main
 final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     private var window: NSWindow!
@@ -343,7 +359,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         }, true);
         """
         config.userContentController.addUserScript(WKUserScript(source: inputScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let fresh = WKWebView(frame: .zero, configuration: config)
+        let fresh = WorkbenchWebView(frame: .zero, configuration: config)
         fresh.navigationDelegate = self
         fresh.uiDelegate = self
         fresh.translatesAutoresizingMaskIntoConstraints = false
@@ -628,6 +644,7 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === self.webView else { return }
+        (webView as? WorkbenchWebView)?.preciseScrolling = nil
         loading.isHidden = true; retry.isHidden = true; completeUpdateButton.isHidden = true; existingEnvironmentButton.isHidden = true; webView.isHidden = false; window.makeFirstResponder(webView); publishWindowVisibility()
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

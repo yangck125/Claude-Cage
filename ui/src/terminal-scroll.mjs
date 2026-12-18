@@ -75,108 +75,74 @@ function reuseHistoryRows(terminal, renderer) {
   };
 }
 
-// xterm 6 keeps a pixel scroll position but renders only the nearest whole
-// line. Apply the remainder after xterm paints, using its existing frame queue
-// so text, selection and cursor move together even during trackpad momentum.
-export function enablePixelScroll(terminal) {
+// Use the same whole-row thresholds for scrollback, alternate screens and
+// mouse reports. xterm otherwise emits at most one key/report per event.
+export function enableMacScroll(terminal) {
   const core = terminal._core;
-  const viewport = core?._viewport?._scrollableElement;
-  const render = core?._renderService;
-  const renderer = render?._renderer?.value;
-  const screen = core?.screenElement;
-  // Only the pinned DOM renderer exposes the cell and row metrics we need.
-  if (!screen || !viewport?.onScroll || !renderer?._rowFactory?.createRow || !renderer._rowContainer) return;
-
+  const renderer = core?._renderService?._renderer?.value;
+  if (!renderer?._rowFactory?.createRow || !renderer._rowElements) return;
   const restoreRenderer = reuseHistoryRows(terminal, renderer);
-  const edge = document.createElement("div");
-  edge.style.position = "absolute";
-  edge.style.overflow = "hidden";
-  const container = screen.parentElement;
-  const overflow = container.style.overflow;
-  container.style.overflow = "clip";
-  // Adjust the history viewport only. Mouse-reporting programs keep their
-  // own wheel events and xterm's normal input sensitivity.
-  viewport.updateOptions({ mouseWheelScrollSensitivity: 1.25 });
+  let gesture;
+  let lastTime = 0;
+  let distance = 0;
+  function reset() {
+    distance = 0;
+  }
 
-  // WebKit already sends acceleration and momentum in CSS pixels. xterm's
-  // legacy wheelDelta path rounds each sample away from zero, so the same
-  // gesture moves farther when split across more events. Keep the fraction
-  // in the viewport and let xterm coalesce rendering at the next refresh.
-  function scrollPixels(event) {
-    if (event.defaultPrevented || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || !event.deltaY ||
-        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
-        !core.buffer.ybase || terminal.buffer.active.type !== "normal" || terminal.modes.mouseTrackingMode !== "none") return;
-    const { scrollTop } = viewport.getScrollPosition();
-    const limit = core.buffer.ybase * render.dimensions.css.cell.height;
-    const next = Math.max(0, Math.min(limit, scrollTop + event.deltaY * 1.5));
-    if (event.cancelable) event.preventDefault();
+  function scrollRows(event, height) {
+    const native = window.cageScrollGesture;
+    // A new native gesture resets the origin. In a standalone browser the
+    // DOM doesn't expose AppKit phases, so use a gap between wheel events.
+    if (native !== gesture || (!native && event.timeStamp - lastTime > 150)) reset();
+    gesture = native;
+    lastTime = event.timeStamp;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE || native?.precise === false) {
+      const ticks = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY : event.deltaY / 40;
+      return Math.sign(ticks) * Math.trunc(Math.max(1, Math.abs(ticks)) * 3);
+    }
+
+    // Count crossings in both directions, including an immediate reversal
+    // across the last boundary. Keep the origin within one screen.
+    const before = Math.trunc(distance / height);
+    distance += event.deltaY;
+    const rows = Math.trunc(distance / height) - before;
+    distance %= terminal.rows * height;
+    return rows;
+  }
+
+  function wheel(event) {
+    if (event.defaultPrevented || !event.deltaY || event.deltaMode === WheelEvent.DOM_DELTA_PAGE ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    const height = core._renderService.dimensions.css.cell.height;
+    if (!height) return;
+    event.preventDefault();
     event.stopPropagation();
-    if (next !== scrollTop) viewport.setScrollPosition({ scrollTop: next });
-  }
-  terminal.element.addEventListener("wheel", scrollPixels, { capture: true, passive: false });
+    const rows = scrollRows(event, height);
+    if (!rows) return;
 
-  let queued = false;
-  let disposed = false;
-  let edgeLine;
-  function clear() {
-    screen.style.transform = "";
-    edge.remove();
-    edgeLine = undefined;
-  }
-
-  function paint() {
-    queued = false;
-    if (disposed) return;
-    const buffer = core.buffer;
-    const { height, width } = render.dimensions.css.cell;
-    const offset = buffer.ydisp * height - viewport.getScrollPosition().scrollTop;
-    if (!height || Math.abs(offset) < 0.01 || Math.abs(offset) > height / 2 + 0.01 ||
-        terminal.buffer.active.type !== "normal") {
-      clear();
-      return;
+    if (terminal.modes.mouseTrackingMode !== "none") {
+      const coords = core._mouseService.getMouseReportCoords(event, core.screenElement);
+      if (!coords) return;
+      // xterm's mouse encoder handles SGR, pixel and legacy coordinates.
+      // It converts each report to 1-based coordinates in place.
+      for (let i = 0; i < Math.abs(rows); i++) {
+        core.coreMouseService.triggerMouseEvent({ ...coords, button: 4, action: rows < 0 ? 0 : 1 });
+      }
+    } else if (terminal.buffer.active.type === "alternate") {
+      const prefix = terminal.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[";
+      terminal.input((prefix + (rows < 0 ? "A" : "B")).repeat(Math.abs(rows)));
+    } else if (core.buffer.ybase) {
+      terminal.scrollLines(rows);
     }
-
-    // Fill the exposed strip with one extra line, preserving ANSI colors,
-    // wide characters and font metrics without touching the terminal buffer.
-    const index = offset > 0 ? buffer.ydisp - 1 : buffer.ydisp + terminal.rows;
-    const line = buffer.lines.get(index);
-    if (!line) return clear();
-    edge.style.top = (offset > 0 ? -height : terminal.rows * height) + "px";
-    if (line !== edgeLine) {
-      edge.style.height = edge.style.lineHeight = height + "px";
-      edge.style.width = screen.style.width;
-      edge.replaceChildren(...renderer._rowFactory.createRow(
-        line, index, false, undefined, undefined, 0, false, width, renderer._widthCache, -1, -1,
-      ));
-      if (!edge.isConnected) renderer._rowContainer.appendChild(edge);
-      edgeLine = line;
-    }
-    screen.style.transform = "translate3d(0," + offset + "px,0)";
   }
 
-  function schedulePaint() {
-    if (queued) return;
-    queued = true;
-    render.addRefreshCallback(paint);
-  }
-  const scroll = viewport.onScroll(schedulePaint);
-  // A progress line can change in place while it is partially visible.
-  const output = terminal.onWriteParsed(() => {
-    if (!edgeLine) return;
-    edgeLine = undefined;
-    schedulePaint();
-  });
-  const resize = terminal.onResize(clear);
-  const bufferChange = terminal.buffer.onBufferChange(clear);
+  const resize = terminal.onResize(reset);
+  const bufferChange = terminal.buffer.onBufferChange(reset);
+  terminal.element.addEventListener("wheel", wheel, { capture: true, passive: false });
   return () => {
-    disposed = true;
-    terminal.element.removeEventListener("wheel", scrollPixels, true);
-    restoreRenderer();
-    scroll.dispose();
-    output.dispose();
+    terminal.element.removeEventListener("wheel", wheel, true);
     resize.dispose();
     bufferChange.dispose();
-    clear();
-    container.style.overflow = overflow;
+    restoreRenderer();
   };
 }
