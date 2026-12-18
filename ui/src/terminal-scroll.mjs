@@ -94,11 +94,18 @@ function enableHistoryBar(terminal, reset) {
     const buffer = terminal.buffer.active;
     const visible = buffer.type === "normal" && buffer.baseY > 0;
     track.toggleAttribute("data-history", visible);
-    if (!visible) finish();
+    if (!visible) return finish();
+    // xterm rounds the slider to whole pixels, which can leave it pinned
+    // for several rows on long histories. Keep fractional progress here.
+    thumb.style.setProperty("--history-position", (100 * buffer.viewportY / buffer.baseY) + "%");
   }
   function move(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    const offset = Math.max(0, Math.min(drag.travel, event.clientY - drag.origin));
+    // Rebase the grip at either end so reversing direction moves the thumb
+    // as soon as the pointer comes back inside the track.
+    const y = Math.max(0, Math.min(drag.height, event.clientY - drag.top));
+    drag.grab = Math.max(y - drag.travel, Math.min(drag.grab, y));
+    const offset = y - drag.grab;
     terminal.scrollToLine(Math.round(offset / drag.travel * terminal.buffer.active.baseY));
   }
   function start(event) {
@@ -112,7 +119,7 @@ function enableHistoryBar(terminal, reset) {
     reset();
     const inside = event.clientY >= rect.top && event.clientY <= rect.bottom;
     const grab = inside ? event.clientY - rect.top : rect.height / 2;
-    drag = { pointerId: event.pointerId, origin: rail.top + grab, travel };
+    drag = { pointerId: event.pointerId, top: rail.top, height: rail.height, grab, travel };
     track.setPointerCapture(event.pointerId);
     if (!inside) move(event);
   }
@@ -136,6 +143,7 @@ function enableHistoryBar(terminal, reset) {
     rendered.dispose();
     bufferChange.dispose();
     track.removeAttribute("data-history");
+    thumb.style.removeProperty("--history-position");
   };
 }
 
@@ -181,10 +189,24 @@ export function enableMacScroll(terminal) {
     if (!height) return;
     event.preventDefault();
     event.stopPropagation();
+    const buffer = terminal.buffer.active;
+    // A mouse report is terminal input and can snap xterm to the live row.
+    // While browsing history, keep scrolling locally until the live edge.
+    const mouse = terminal.modes.mouseTrackingMode !== "none";
+    const history = buffer.type === "normal" && buffer.baseY > 0 &&
+      (!mouse || buffer.viewportY < buffer.baseY || event.target.closest("[data-history]"));
+    if (history && ((buffer.viewportY === 0 && event.deltaY < 0) ||
+        (buffer.viewportY === buffer.baseY && event.deltaY > 0))) {
+      reset();
+      return;
+    }
     const rows = scrollRows(event, height);
     if (!rows) return;
 
-    if (terminal.modes.mouseTrackingMode !== "none") {
+    if (history) {
+      terminal.scrollLines(rows);
+      if (buffer.viewportY === 0 || buffer.viewportY === buffer.baseY) reset();
+    } else if (mouse) {
       const coords = core._mouseService.getMouseReportCoords(event, core.screenElement);
       if (!coords) return;
       // xterm's mouse encoder handles SGR, pixel and legacy coordinates.
@@ -192,14 +214,9 @@ export function enableMacScroll(terminal) {
       for (let i = 0; i < Math.abs(rows); i++) {
         core.coreMouseService.triggerMouseEvent({ ...coords, button: 4, action: rows < 0 ? 0 : 1 });
       }
-    } else if (terminal.buffer.active.type === "alternate") {
+    } else if (buffer.type === "alternate") {
       const prefix = terminal.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[";
       terminal.input((prefix + (rows < 0 ? "A" : "B")).repeat(Math.abs(rows)));
-    } else if (core.buffer.ybase) {
-      terminal.scrollLines(rows);
-      // Discard overshoot so a tiny reverse sample at rest cannot bounce
-      // the viewport off the first or last row.
-      if (core.buffer.ydisp === 0 || core.buffer.ydisp === core.buffer.ybase) reset();
     }
   }
 

@@ -107,7 +107,12 @@
   z-index: 11;
   background: linear-gradient(color-mix(in srgb, var(--muted) 30%, transparent) 0 0) center / 1px 100% no-repeat;
 }
-.terminal-host .xterm .scrollbar.vertical[data-history] > .slider { background: transparent; }
+.terminal-host .xterm .scrollbar.vertical[data-history] > .slider {
+  /* Match the viewport fraction across the track minus the thumb height. */
+  top: var(--history-position) !important;
+  translate: 0 calc(-1 * var(--history-position));
+  background: transparent;
+}
 .terminal-host .scrollbar.vertical[data-history] > .slider::after {
   content: "";
   position: absolute;
