@@ -27,14 +27,16 @@ export function visibleSession(session) {
 
 // Older hosts don't report a session ID when Claude was started in a shell.
 // These matches are navigation hints only. Never use them to manage a session.
-export function shellCatalog(tabs, sessions) {
+export function shellCatalog(tabs, sessions, claudeTitles = {}) {
   const owned = new Set(tabs.filter(tab => !tab.closed).map(tab => tab.cli_session_id));
   const pending = sessions.filter(session => session.running && !session.paused &&
     !session.claude_desktop && !owned.has(session.id));
   const shells = tabs.filter(tab => tab.terminalKind === "shell" && !tab.closed && !tab.cli_session_id &&
     pending.some(session => session.workspace === tab.workspace));
   return {
-    shells: shells.map(({ id, sessionId, workspace }) => ({ id, sessionId, workspace })),
+    // A new OSC title can arrive after the first history snapshot. Invalidate
+    // an unresolved lookup then, but never match on the generated title alone.
+    shells: shells.map(({ id, sessionId, workspace }) => ({ id, sessionId, workspace, title: claudeTitles[sessionId] })),
     sessions: pending.map(({ id, title, workspace }) => ({ id, title, workspace })),
   };
 }
@@ -102,4 +104,27 @@ export async function matchShells({ shells, sessions }, signal, read = readMatch
     if (!ambiguous) links.set(ids[0], shells[index].id);
   }
   return links;
+}
+
+// The session list can arrive before the shell has drawn its first prompt.
+// Retry briefly, then let external sessions appear as independent rows.
+export function watchShellMatches(catalog, publish, read = readMatches) {
+  const controller = new AbortController();
+  const delays = [350, 1500];
+  const started = Date.now();
+  let timer;
+  async function check(attempt) {
+    const matches = await matchShells(catalog, controller.signal, read);
+    if (controller.signal.aborted) return;
+    if (!matches.size && attempt < delays.length && Date.now() - started < 2000) {
+      timer = setTimeout(() => check(attempt + 1), delays[attempt]);
+      return;
+    }
+    publish(matches);
+  }
+  check(0);
+  return () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
 }

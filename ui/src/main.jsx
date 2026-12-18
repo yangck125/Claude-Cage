@@ -395,7 +395,7 @@ function App() {
   const running = Boolean(status?.vm_running);
   const currentClient = getClientContext();
   const [claudeTitles, setClaudeTitles] = useState({});
-  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id);
+  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);

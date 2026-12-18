@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, visibleSession } from "./shell-sessions.mjs";
+import { claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
 import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, isLastProjectTerminal, liveTerminalCount, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
 
 test("only the last live terminal in the same project needs confirmation", () => {
@@ -79,6 +79,32 @@ test("a shell prompt can link a running session for navigation without transferr
   assert.equal(ambiguous.size, 0);
   assert.equal(shellCatalog([shell], [{ ...session, claude_desktop: true }]).shells.length, 0);
   assert.equal(shellCatalog([shell], [{ ...session, workspace: "/other" }]).shells.length, 0);
+});
+test("a late prompt merges the sidebar session into its shell despite a different OSC title", async t => {
+  const shell = { id: "terminal:a", sessionId: "a", terminalKind: "shell", workspace: "/project" };
+  const session = { id: "one", title: "Gavril 定理（1974）", running: true, workspace: shell.workspace };
+  const catalog = shellCatalog([shell], [session], { a: "Gavril 定理与弦图" });
+  assert.notDeepEqual(catalog, shellCatalog([shell], [session]));
+  let attempts = 0;
+  const links = await new Promise(resolve => {
+    t.after(watchShellMatches(catalog, resolve, async (_, pending) => {
+      const history = ++attempts === 1 ? "" : "❯ Gavril 定理（1974）";
+      return promptMatches(history, pending);
+    }));
+  });
+  assert.equal(attempts, 2);
+  const rows = projectSessionRows([shell], [session], {}, [], new Map(), links);
+  assert.deepEqual(keys(rows), [shell.id]);
+  assert.equal(rows[0].linkedSession, session);
+  assert.equal(rows[0].cli_session_id, undefined);
+});
+test("a discarded lookup cannot link a session in the next connection", async () => {
+  const catalog = { shells: [{ id: "a", workspace: "/demo" }], sessions: [{ id: "one", workspace: "/demo" }] };
+  const published = [];
+  const cancel = watchShellMatches(catalog, links => published.push(links), async () => ["one"]);
+  cancel();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(published, []);
 });
 test("external running state blocks only history without an owned live terminal", () => {
   const running = [{id:"external",running:true}, {id:"owned",running:true,claude_desktop:true}, {id:"stopped",running:false,claude_desktop:true}, {id:"desktop",running:true,claude_desktop:true}];

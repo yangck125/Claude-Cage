@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { matchShells, retainedLinks, shellCatalog } from "./shell-sessions.mjs";
+import { retainedLinks, shellCatalog, watchShellMatches } from "./shell-sessions.mjs";
 
-export function useShellLinks(tabs, sessions, connection) {
-  const catalog = { connection, ...shellCatalog(tabs, sessions) };
+export function useShellLinks(tabs, sessions, connection, claudeTitles) {
+  const catalog = { connection, ...shellCatalog(tabs, sessions, claudeTitles) };
   const [resolved, setResolved] = useState(null);
   const links = retainedLinks(catalog, resolved);
   const assigned = new Set(links.values());
@@ -12,7 +12,7 @@ export function useShellLinks(tabs, sessions, connection) {
   const candidates = pending.filter(session => available.some(shell => shell.workspace === session.workspace));
   const lookup = available.length ? JSON.stringify({ shells: available, sessions: candidates }) : "";
   // A running Claude session may already have a row for its host shell.
-  // Publish a separate row only after its first lookup has settled.
+  // Publish a separate row only after the initial prompt checks settle.
   const checked = resolved?.connection === connection ? resolved?.checked : undefined;
   const checking = new Set(candidates.filter(session => !checked?.has(session.id)).map(session => session.id));
   useEffect(() => {
@@ -22,17 +22,14 @@ export function useShellLinks(tabs, sessions, connection) {
   }, [resolved, connection, links, checked]);
   useEffect(() => {
     if (!lookup) return;
-    const controller = new AbortController();
     const snapshot = JSON.parse(lookup);
-    matchShells(snapshot, controller.signal).then(matches => {
-      if (controller.signal.aborted) return;
+    return watchShellMatches(snapshot, matches => {
       setResolved(previous => {
         const updated = new Map(previous?.connection === connection ? previous.links : []);
         for (const [session, shell] of matches) updated.set(session, shell);
         return { connection, links: updated, checked: new Set(snapshot.sessions.map(session => session.id)) };
       });
     });
-    return () => controller.abort();
   }, [lookup, connection]);
   return { links, checking };
 }
