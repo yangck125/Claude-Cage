@@ -99,32 +99,35 @@
 .workbench-main .terminal-view { padding: 8px 13px 10px; }
 .sidebar-resizing .terminal-host { overflow: clip; }
 
-/* Use the full hit area for grabbing, with a fine rail and a rounded thumb. */
-.terminal-host .xterm .xterm-scrollable-element > .scrollbar.vertical[data-history] {
-  opacity: 1;
-  pointer-events: auto;
+/* Keep the rail in the existing terminal gutter even when history is empty. */
+.terminal-view:has(.terminal-host .terminal-history) { padding-right: 0; }
+.xterm:has(> .terminal-history) .xterm-scrollable-element > .scrollbar.vertical { display: none; }
+.xterm:has(> .terminal-history) .xterm-viewport { overflow: hidden; }
+.terminal-history {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  cursor: default;
   touch-action: none;
   z-index: 11;
-  background: linear-gradient(color-mix(in srgb, var(--muted) 30%, transparent) 0 0) center / 1px 100% no-repeat;
 }
-.terminal-host .xterm .scrollbar.vertical[data-history] > .slider {
-  /* Match the viewport fraction across the track minus the thumb height. */
-  top: var(--history-position) !important;
-  translate: 0 calc(-1 * var(--history-position));
-  background: transparent;
-}
-.terminal-host .scrollbar.vertical[data-history] > .slider::after {
+.terminal-history::before {
   content: "";
   position: absolute;
-  inset: 0;
-  margin-inline: auto;
+  inset: 0 3.5px 0 auto;
+  width: 1px;
+  background: var(--muted);
+  opacity: .35;
+}
+.terminal-history > div {
+  position: absolute;
+  top: 0;
+  right: 2px;
   width: 4px;
   border-radius: 2px;
   background: var(--muted);
-  opacity: .72;
-  transition: opacity 120ms ease;
 }
-.terminal-host .scrollbar.vertical[data-history]:is(:hover, :active) > .slider::after { opacity: 1; }
 .compact-workbench-controls { display: inline-flex; align-items: center; flex: none; gap: 2px; }
 .workbench-main > .desktop-sidebar-reveal, .workbench-mic, .workbench-notice {
   position: absolute;

@@ -391,7 +391,7 @@ function App() {
   const running = Boolean(status?.vm_running);
   const currentClient = getClientContext();
   const [claudeTitles, setClaudeTitles] = useState({});
-  const shellLinks = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id);
+  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);
@@ -2203,7 +2203,7 @@ function App() {
             projectAppearances={savedProjectAppearance[tabLayoutKey] || {}}
             tabs={displayTabs}
             shellLinks={shellLinks}
-            sessions={cliSessions.sessions.filter(visibleSession).map(session => ({ ...session,
+            sessions={cliSessions.sessions.filter(session => visibleSession(session) && !checkingShells.has(session.id)).map(session => ({ ...session,
               claudeAccountNumber: claudeNumbers.get(session.account_id) }))}
             sessionError={cliSessions.error}
             sessionRefreshing={cliSessions.loading}

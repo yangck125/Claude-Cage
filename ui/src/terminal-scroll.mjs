@@ -83,53 +83,71 @@ function reuseHistoryRows(terminal, renderer) {
   };
 }
 
-// Keep xterm's track and thumb geometry, but map the pointer directly to
-// a buffer row. This avoids accumulating pixel rounding at the endpoints.
+// Like Herdr's terminal.rs, use the text grid for both painting and hit
+// testing. Only the painted edges are snapped to physical pixels.
 function enableHistoryBar(terminal, reset) {
-  const track = terminal.element.querySelector(".xterm-scrollable-element > .scrollbar.vertical");
-  const thumb = track?.querySelector(".slider");
-  if (!thumb) return;
+  const track = document.createElement("div");
+  const thumb = document.createElement("div");
+  track.className = "terminal-history";
+  track.setAttribute("aria-hidden", "true");
+  track.append(thumb);
+  terminal.element.append(track);
   let drag;
-  function update() {
-    const buffer = terminal.buffer.active;
-    const visible = buffer.type === "normal" && buffer.baseY > 0;
-    track.toggleAttribute("data-history", visible);
-    if (!visible) return finish();
-    // xterm rounds the slider to whole pixels, which can leave it pinned
-    // for several rows on long histories. Keep fractional progress here.
-    thumb.style.setProperty("--history-position", (100 * buffer.viewportY / buffer.baseY) + "%");
+
+  function geometry() {
+    const { type, baseY, viewportY } = terminal.buffer.active;
+    const cell = terminal._core._renderService.dimensions.css.cell.height;
+    if (type !== "normal" || !baseY || !cell || terminal.cols <= 4) return;
+    const height = cell * terminal.rows;
+    const size = Math.max(cell, height * terminal.rows / (baseY + terminal.rows));
+    const travel = height - size;
+    return { height, size, travel, baseY, top: travel * viewportY / baseY };
   }
+
+  function update() {
+    const bar = geometry();
+    track.hidden = !bar;
+    if (!bar) return finish();
+    const scale = window.devicePixelRatio || 1;
+    const snap = value => Math.round(value * scale) / scale;
+    const top = snap(bar.top);
+    track.style.height = snap(bar.height) + "px";
+    thumb.style.height = (snap(bar.top + bar.size) - top) + "px";
+    thumb.style.transform = "translateY(" + top + "px)";
+  }
+
   function move(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    // Rebase the grip at either end so reversing direction moves the thumb
-    // as soon as the pointer comes back inside the track.
-    const y = Math.max(0, Math.min(drag.height, event.clientY - drag.top));
-    drag.grab = Math.max(y - drag.travel, Math.min(drag.grab, y));
-    const offset = y - drag.grab;
-    terminal.scrollToLine(Math.round(offset / drag.travel * terminal.buffer.active.baseY));
+    const bar = geometry();
+    if (!bar || !bar.travel) return;
+    const y = Math.max(0, Math.min(bar.height, event.clientY - drag.origin));
+    // Rebase a grab that ran past the rail so reversing is immediate.
+    drag.grab = Math.max(y - bar.travel, Math.min(drag.grab, y));
+    terminal.scrollToLine(Math.round((y - drag.grab) / bar.travel * bar.baseY));
   }
+
   function start(event) {
-    if (event.button !== 0 || drag || !track.hasAttribute("data-history")) return;
-    const rail = track.getBoundingClientRect();
-    const rect = thumb.getBoundingClientRect();
-    const travel = rail.height - rect.height;
-    if (travel <= 0) return;
+    if (event.button !== 0 || drag) return;
+    const bar = geometry();
+    if (!bar || !bar.travel) return;
     event.preventDefault();
-    event.stopImmediatePropagation();
+    event.stopPropagation();
     reset();
-    const inside = event.clientY >= rect.top && event.clientY <= rect.bottom;
-    const grab = inside ? event.clientY - rect.top : rect.height / 2;
-    drag = { pointerId: event.pointerId, top: rail.top, height: rail.height, grab, travel };
+    const origin = track.getBoundingClientRect().top;
+    const offset = event.clientY - origin - bar.top;
+    const inside = offset >= 0 && offset <= bar.size;
     track.setPointerCapture(event.pointerId);
+    drag = { pointerId: event.pointerId, origin, grab: inside ? offset : bar.size / 2 };
     if (!inside) move(event);
   }
+
   function finish(event) {
     if (!drag || (event && event.pointerId !== drag.pointerId)) return;
     if (track.hasPointerCapture(drag.pointerId)) track.releasePointerCapture(drag.pointerId);
     drag = null;
   }
   const controller = new AbortController();
-  const options = { capture: true, signal: controller.signal };
+  const options = { signal: controller.signal };
   track.addEventListener("pointerdown", start, options);
   track.addEventListener("pointermove", move, options);
   track.addEventListener("pointerup", finish, options);
@@ -137,13 +155,13 @@ function enableHistoryBar(terminal, reset) {
   track.addEventListener("lostpointercapture", finish, options);
   const rendered = terminal.onRender(update);
   const bufferChange = terminal.buffer.onBufferChange(update);
+  update();
   return () => {
     finish();
     controller.abort();
     rendered.dispose();
     bufferChange.dispose();
-    track.removeAttribute("data-history");
-    thumb.style.removeProperty("--history-position");
+    track.remove();
   };
 }
 
@@ -194,7 +212,7 @@ export function enableMacScroll(terminal) {
     // While browsing history, keep scrolling locally until the live edge.
     const mouse = terminal.modes.mouseTrackingMode !== "none";
     const history = buffer.type === "normal" && buffer.baseY > 0 &&
-      (!mouse || buffer.viewportY < buffer.baseY || event.target.closest("[data-history]"));
+      (!mouse || buffer.viewportY < buffer.baseY || event.target.closest(".terminal-history"));
     if (history && ((buffer.viewportY === 0 && event.deltaY < 0) ||
         (buffer.viewportY === buffer.baseY && event.deltaY > 0))) {
       reset();
