@@ -433,7 +433,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     };
     const startupRender = terminal.onRender(painted);
     let lastSize = null;
-    const resize = () => {
+    const resize = (repaint = false) => {
       if (!visibleRef.current) return;
       try {
         // FitAddon.fit clears all rendered rows before the next paint. Keep
@@ -449,8 +449,8 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         }
         if (ws.readyState !== WebSocket.OPEN) return;
         const { cols, rows } = terminal;
-        if (lastSize?.cols === cols && lastSize.rows === rows) return;
-        ws.send(JSON.stringify({ type: "resize", cols, rows }));
+        if (!repaint && lastSize?.cols === cols && lastSize.rows === rows) return;
+        ws.resize(cols, rows, repaint);
         lastSize = { cols, rows };
       } catch {}
     };
@@ -528,11 +528,15 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         }
         if (!parked && !active) reveal();
       },
-      ready() {
+      ready(truncated) {
         if (disposed || !visibleRef.current) return;
         publishClaudeState();
         setScreenReady(true);
-        resize();
+        // Claude can keep a static prompt while emitting only cursor moves
+        // and changed cells. A tail replay alone cannot rebuild that screen.
+        const repaint = truncated && terminal.modes.mouseTrackingMode !== "none" &&
+          !sessionClosed.current && !outputEnded && !paused.current;
+        resize(repaint);
         if (startupVisible && focusedRef.current) terminal.focus();
       },
     });

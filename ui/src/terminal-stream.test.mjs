@@ -7,7 +7,7 @@ function fixture(t, pendingControl = () => false) {
     written = [],
     pending = [],
     restored = [];
-  let readyCount = 0;
+  const readiness = [];
   class Socket {
     static OPEN = 1;
     static CLOSED = 3;
@@ -53,8 +53,8 @@ function fixture(t, pendingControl = () => false) {
     control() {},
     connection() {},
     ended: () => false,
-    ready() {
-      readyCount++;
+    ready(truncated) {
+      readiness.push(truncated);
     },
   });
   return {
@@ -63,7 +63,8 @@ function fixture(t, pendingControl = () => false) {
     written,
     restored,
     pending,
-    readyCount: () => readyCount,
+    readiness,
+    readyCount: () => readiness.length,
     flush() {
       while (pending.length) pending.shift()();
     },
@@ -203,6 +204,30 @@ test("a partial historical control keeps its guard until new live controls, incl
       [[0x63], false],
     ],
   );
+  f.view.close();
+});
+
+test("a truncated first screen needs repainting but a normal resume does not", (t) => {
+  const f = fixture(t);
+  f.view.setVisible(true);
+  const first = f.sockets[0];
+  first.open();
+  const replay = { type: "replay", start: 80, end: 84, generation: "g", lease: "l" };
+  first.message(replay);
+  first.message(Buffer.from("tail"));
+  assert.equal(f.readiness.length, 1);
+  f.flush();
+  assert.equal(f.readiness.at(-1), true);
+  f.view.resize(160, 40, true);
+  f.view.setVisible(false);
+  assert.deepEqual(first.sent.filter(message => message.type === "resize"), [
+    { type: "resize", cols: 159, rows: 40 },
+    { type: "resize", cols: 160, rows: 40 },
+  ]);
+  f.view.setVisible(true);
+  f.sockets[1].open();
+  f.sockets[1].message({ ...replay, start: 84 });
+  assert.equal(f.readiness.at(-1), false);
   f.view.close();
 });
 

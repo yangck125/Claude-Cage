@@ -35,6 +35,8 @@ export function openTerminalStream({
     drain = 0;
   let historyMayContinue = false,
     liveC1Lead = false;
+  let truncated = false;
+  let restoreSize = null;
   let retry = null,
     retryDelay = 1000,
     closed = false;
@@ -66,7 +68,8 @@ export function openTerminalStream({
     link.ready = true;
     if (cursor?.lease && open())
       link.ws.send(JSON.stringify({ type: "caught-up" }));
-    ready();
+    ready(truncated);
+    truncated = false;
   };
   const pump = () => {
     if (!visible || writing || !link) return;
@@ -118,6 +121,7 @@ export function openTerminalStream({
     });
   };
   function drop(park) {
+    restoreSize?.();
     const old = link;
     link = null;
     backlog = [];
@@ -198,6 +202,9 @@ export function openTerminalStream({
           current.remaining = state.end - state.start;
           current.received = state.start;
           current.end = state.end;
+          // A positive offset is normal on resume. Only a missing prefix
+          // leaves a fresh screen without the application's initial paint.
+          if (!cursor || state.reset || state.gap) truncated = state.start > 0;
           if (state.reset || (seen && !cursor))
             backlog.push({ restore: "reset" });
           else if (state.gap) backlog.push({ restore: "gap" });
@@ -238,6 +245,7 @@ export function openTerminalStream({
     };
     ws.onclose = () => {
       if (link !== current) return;
+      restoreSize?.();
       const unexpected = !current.completed && !ended();
       if (unexpected) {
         link = null;
@@ -260,6 +268,25 @@ export function openTerminalStream({
     },
     send(data) {
       if (open() && (link.ready || !seen)) link.ws.send(data);
+    },
+    resize(cols, rows, repaint = false) {
+      restoreSize?.(true);
+      const sendSize = (width) => {
+        this.send(JSON.stringify({ type: "resize", cols: width, rows }));
+      };
+      if (!repaint || cols <= 2 || cols >= 600 || rows <= 1 || rows >= 400) {
+        sendSize(cols);
+        return;
+      }
+      // An unchanged size won't signal the PTY. Give the program time to
+      // observe the narrower width before restoring the actual grid.
+      sendSize(cols - 1);
+      const timer = setTimeout(() => restoreSize(), 150);
+      restoreSize = (superseded = false) => {
+        clearTimeout(timer);
+        restoreSize = null;
+        if (!superseded) sendSize(cols);
+      };
     },
     setVisible(value) {
       if (value === visible) return;
