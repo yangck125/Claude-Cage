@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "./interface-language.mjs";
 
-export function Modal({ title, children, onClose, wide = false, footer, anchor }) {
+export function Modal({ title, children, onClose, wide = false, footer, anchor, icon }) {
   const tr = useTranslation();
   const panel = useRef(),
     closeRef = useRef(onClose);
@@ -95,7 +95,7 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor }
   }, []);
   return (
     <div
-      className={`modal-scrim${anchor ? " anchored-modal-scrim" : ""}`}
+      className={`modal-scrim${anchor ? " anchored-modal-scrim" : ""}${icon ? " compact-alert" : ""}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose?.();
       }}
@@ -108,8 +108,9 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor }
         aria-label={tr(title)}
       >
         <header className="modal-head">
+          {icon && <span className="alert-icon" aria-hidden="true">{icon}</span>}
           <h2>{tr(title)}</h2>
-          {onClose && (
+          {onClose && !icon && (
             <button
               className="icon-button close-modal"
               aria-label={tr("关闭面板")}

@@ -22,6 +22,7 @@ import {
   Power,
   RefreshCw,
   Shield,
+  Terminal,
   TerminalSquare,
   X,
 } from "lucide-react";
@@ -1020,9 +1021,11 @@ function App() {
       if (
         !tab.closed &&
         !(await confirm({
-          title: "关闭这个终端会话？",
+          title: tr("关闭 {0}？", tabName(tab, labels, undefined, tr)),
+          icon: <Terminal size={27} strokeWidth={2.1} />,
           body: "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
           confirm: "关闭终端",
+          danger: true,
         }))
       )
         return;
@@ -2018,6 +2021,7 @@ function App() {
       {dialog && (
         <Modal
           title={dialog.title}
+          icon={dialog.icon}
           anchor={dialog.anchor}
           onClose={dialog.pending ? undefined : () => finishDialog(false)}
           footer={

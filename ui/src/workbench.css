@@ -128,6 +128,73 @@
   border-radius: 2px;
   background: var(--muted);
 }
+.modal-scrim.compact-alert {
+  background: rgb(16 19 26 / 18%);
+  backdrop-filter: blur(3px);
+}
+.compact-alert .modal {
+  width: min(336px, 100%);
+  padding: 24px 18px 18px;
+  border-radius: 21px;
+  background: color-mix(in srgb, var(--paper) 96%, transparent);
+  box-shadow: 0 18px 54px #0002, 0 3px 12px #0001, inset 0 1px 0 #ffffff38;
+  text-align: center;
+}
+.compact-alert .modal-head {
+  height: auto;
+  flex-direction: column;
+  padding: 0 8px;
+  gap: 14px;
+  border: 0;
+}
+.compact-alert .alert-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: white;
+  background: linear-gradient(150deg, #41454c, #141518);
+  box-shadow: inset 0 1px 1px #ffffff40, 0 2px 5px #0002;
+  border-radius: 12px;
+}
+.compact-alert h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 1.14rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.compact-alert .modal-body { padding: 7px 8px 20px; }
+.compact-alert .modal-body > p {
+  color: color-mix(in srgb, var(--ink) 76%, var(--paper));
+  font-size: .92rem;
+  line-height: 1.55;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.compact-alert .modal-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.compact-alert .modal-footer button {
+  border-radius: 10px;
+  font-size: .94rem;
+  font-weight: 520;
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.compact-alert .modal-footer button:not(.primary) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.compact-alert .modal-footer button:not(.primary):hover { background: color-mix(in srgb, var(--ink) 13%, transparent); }
 .compact-workbench-controls { display: inline-flex; align-items: center; flex: none; gap: 2px; }
 .workbench-main > .desktop-sidebar-reveal, .workbench-mic, .workbench-notice {
   position: absolute;
