@@ -30,6 +30,38 @@ func saveGroupRequest(t *testing.T, s *Server, group projectGroup, code int) {
 	}
 }
 
+func TestNestedProjectUnderContainerEnvironment(t *testing.T) {
+	s := testServer(t)
+	s.ready = true
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivate(filepath.Join(s.profile, "environment.json"), map[string]string{"directory": root}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivate(filepath.Join(s.profile, "container.json"), struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(root, "test")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	s.preferences.Workspace = root
+	saveGroupRequest(t, s, projectGroup{Name: "Test", Folders: []string{child}}, 200)
+	if path, err := s.connectProject(child, false); err != nil || path != child {
+		t.Fatalf("opened %q: %v", path, err)
+	}
+	if share := s.projectShares[child]; share == nil || share.parent != root || s.projectShares[root] != nil {
+		t.Fatal("expected the container worker to own the environment mount")
+	}
+	s.detachProjectFolders([]string{child})
+	s.restoreProjectShares()
+	if share := s.projectShares[child]; share == nil || share.parent != root {
+		t.Fatal("child not restored under the environment mount")
+	}
+}
+
 func TestNestedProjectUsesParentMount(t *testing.T) {
 	s, parent, _ := groupFixture(t)
 	child := filepath.Join(parent, "test")

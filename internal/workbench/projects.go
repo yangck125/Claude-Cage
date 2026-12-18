@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"al.essio.dev/pkg/shellescape"
+	"github.com/Lee-xeo/Claude-Cage/internal/containerenv"
 	"github.com/lima-vm/sshocker/pkg/reversesshfs"
 )
 
@@ -219,7 +220,19 @@ func (s *Server) ensureProjectShare(path string) (returned error) {
 		}
 		s.setProjectError(path, returned)
 	}()
-	if path == s.environmentDir() {
+	environment := s.environmentDir()
+	if path == environment {
+		return nil
+	}
+	// The container worker mounts the environment itself. It never appears
+	// in projectShares, even when it is also a named project.
+	if cliWorkspaceWithin(guestPath(path), guestPath(environment)) && containerenv.Configured(s.profile) {
+		s.mu.Lock()
+		if s.projectShares == nil {
+			s.projectShares = make(map[string]*projectShare)
+		}
+		s.projectShares[path] = &projectShare{parent: environment}
+		s.mu.Unlock()
 		return nil
 	}
 
