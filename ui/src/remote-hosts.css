@@ -15,7 +15,15 @@
 .client-workbench .boot-screen { height:100%; }
 .client-loading { flex:1; display:flex; align-items:center; justify-content:center; gap:12px; color:var(--muted); }
 .client-error { display:flex; align-items:center; gap:12px; justify-content:space-between; margin:12px; }
-.ssh-sidebar { width:var(--sidebar-width); flex:0 0 var(--sidebar-width); min-width:0; }
+.ssh-start { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: auto; padding: 20px; background: var(--paper); }
+.ssh-start > :is(.ssh-switcher, .ssh-retry) { flex: none; width: min(100%, 340px); margin: auto; overflow: visible; }
+.ssh-start .ssh-list-heading { border: 0; padding: 0 8px 8px; margin: 0; }
+.ssh-retry header { display: flex; align-items: center; gap: 14px; color: var(--muted); }
+.ssh-retry header div { min-width: 0; overflow-wrap: anywhere; }
+.ssh-retry h1 { color: var(--strong); font-size: 1.4rem; margin: 0 0 3px; }
+.ssh-retry small { font-size: .94rem; }
+.ssh-retry p { display: flex; align-items: center; gap: 8px; color: var(--muted); line-height: 1.5; margin: 20px 0; }
+.ssh-retry button { flex: 1; min-height: 34px; }
 .ssh-sidebar-body { overflow:auto; min-height:0; padding-bottom:16px; }
 .ssh-list-heading { margin:12px 0 4px; padding-left:6px; display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:.82rem; }
 .ssh-list-heading > span { margin-inline-end:auto; }
@@ -120,8 +128,6 @@
 .remote-directory-list button { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
 
 @media(max-width:640px) {
-  .client-stage:has(.ssh-sidebar) > .client-workbench, .client-stage:has(.ssh-sidebar) > .environment-picker { display:none; }
-  .ssh-sidebar { flex:1; width:100%; max-width:none; }
   .client-toolbar, .local-background { padding:6px 10px; }
   .local-background span { display:block; margin:0; }
 }

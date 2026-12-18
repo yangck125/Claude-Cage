@@ -402,20 +402,33 @@ final class CageApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         let context = try request("context")
         guard context["mode"] as? String != "remote", context["candidate"] == nil,
               let generation = context["connection_id"] as? String else { return }
-        let candidate = try request("candidate", ["mode": "remote", "host_id": host, "connection_id": generation])
-        guard let id = candidate["id"] as? String else { return }
-        let route = ["connection_id": generation, "candidate_id": id]
+        let target = ["mode": "remote", "host_id": host, "connection_id": generation]
+        func prepare() throws -> [String: String] {
+            let candidate = try request("candidate", target)
+            guard let id = candidate["id"] as? String else { throw NSError(domain: "CageStartupSSH", code: 2) }
+            return ["connection_id": generation, "candidate_id": id]
+        }
+        var route = try prepare()
+        var retryDelays = [1.0, 2.0, 4.0].makeIterator()
         let deadline = ProcessInfo.processInfo.systemUptime + 18
         while ProcessInfo.processInfo.systemUptime < deadline {
             let state = try request("context")
-            guard let pending = state["candidate"] as? [String: Any], pending["id"] as? String == id,
+            guard let pending = state["candidate"] as? [String: Any], pending["id"] as? String == route["candidate_id"],
                   let connection = pending["connection"] as? [String: Any] else { return }
             switch connection["state"] as? String {
             case "connected":
                 _ = try request("commit", route.merging(["local_action": "keep"]) { _, new in new })
                 return
             case "connecting": Thread.sleep(forTimeInterval: 0.35)
-            default: return // Leave connection errors and fingerprint requests available in the chooser.
+            case "failed":
+                // A local SSH forward may still be starting when the app opens.
+                guard connection["error_code"] as? String == "ssh_connect_failed",
+                      let delay = retryDelays.next(), ProcessInfo.processInfo.systemUptime + delay < deadline else { return }
+                Thread.sleep(forTimeInterval: delay)
+                guard ProcessInfo.processInfo.systemUptime < deadline else { return }
+                _ = try request("cancel", route)
+                route = try prepare()
+            default: return
             }
         }
         _ = try request("cancel", route)

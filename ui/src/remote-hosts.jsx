@@ -193,12 +193,12 @@ function HostPicker({ ready, anchor, onClose, children }) {
       <div className="ssh-switcher">{children}</div>
     </Modal>;
   }
-  return <aside className="workspace-sidebar ssh-sidebar" aria-label={tr("SSH 主机")}>
-    <div className="sidebar-top">
-      <span className="sidebar-brand"><Server size={18} />{tr("SSH 主机")}</span>
+  return <main className="ssh-start" aria-label={tr("SSH 主机")}>
+    <div className="startup-language-slot"><LanguageSettings compact /></div>
+    <div className="ssh-switcher">
+      {children}
     </div>
-    {children}
-  </aside>;
+  </main>;
 }
 
 function Environment({ context, refresh, children }) {
@@ -214,7 +214,7 @@ function Environment({ context, refresh, children }) {
   const pickerAnchor = useRef(null);
   const [showDisconnect, setShowDisconnect] = useState(false);
   const [hosts, setHosts] = useState([]);
-  const [selected, setSelected] = useState(context.host_id || recent());
+  const [selected, setSelected] = useState(context.candidate?.connection?.host_id || context.host_id || recent());
   const [form, setForm] = useState(null);
   const [importSSH, setImportSSH] = useState(false);
   const [remove, setRemove] = useState(null);
@@ -236,8 +236,8 @@ function Environment({ context, refresh, children }) {
   const [stayInSSH, setStayInSSH] = useState(() =>
     sessionStorage.getItem("cage-disconnected-generation") === context.connection_id
   );
-  const mayEnterLocal = awaitingTarget && !stayInSSH && context.candidate?.mode !== "remote";
-  const windowOnlyChooser = mayEnterLocal && context.window_only && !expanded;
+  const mayEnterLocal = awaitingTarget && !stayInSSH && !expanded && context.candidate?.mode !== "remote";
+  const windowOnlyChooser = mayEnterLocal && context.window_only;
   const existingLocal = localStatus?.known && localStatus.service_running && localStatus.controller_id;
   const defaultLocal = mayEnterLocal && (!context.window_only || (windowOnlyChooser && !context.candidate && existingLocal));
   const showHosts = expanded || (!ready && !defaultLocal && !windowOnlyChooser);
@@ -249,6 +249,9 @@ function Environment({ context, refresh, children }) {
   const host = hosts.find((item) => item.id === selected);
   const hostConnected = Boolean(active && host?.id === context.host_id);
   const connectionHostID = connection?.host_id || candidate?.host_id;
+  const retryHost = !ready && !expanded && host && !decision && (busy === "retry" || (
+    connectionHostID === selected && connection?.state === "failed" && connection.error_code === "ssh_connect_failed"
+  ));
   const pinnedFailure =
     connectionHostID === selected &&
     connection?.host_key &&
@@ -625,7 +628,7 @@ function Environment({ context, refresh, children }) {
       localStatus.service_running);
   return (
     <Navigation.Provider value={access}>
-      {!local && !defaultLocal && <header className="client-toolbar">
+      {!local && !defaultLocal && (ready || !showHosts) && <header className="client-toolbar">
         {local ? (
           <Computer size={16} />
         ) : remote ? (
@@ -683,7 +686,29 @@ function Environment({ context, refresh, children }) {
         inert={modalOpen || undefined}
         data-environment-dialog={modalOpen || (ready && showHosts) || undefined}
       >
-        {showHosts && (
+        {retryHost ? (
+          <main className="ssh-start">
+            <section className="ssh-retry">
+              <header>
+                <Server size={26} />
+                <div><h1>{host.name}</h1><small>{host.user}@{host.host}:{host.port}</small></div>
+              </header>
+              {busy ? <p role="status"><LoaderCircle size={15} className="spin" />{tr("正在连接…")}</p>
+                : <p role="alert">{error || connection.message || tr("连接失败，请重试。")}</p>}
+              <div className="remote-button-row">
+                <button className="primary" disabled={Boolean(busy)}
+                  onClick={() => {
+                    // Keep the SSH view while replacing the failed candidate.
+                    setStayInSSH(true);
+                    void act("retry", () => requestTarget("remote", { item: host }));
+                  }}>
+                  {tr("重新连接")}
+                </button>
+                <button disabled={Boolean(busy)} onClick={openSidebar}>{tr("SSH 主机")}</button>
+              </div>
+            </section>
+          </main>
+        ) : showHosts && (
           <HostPicker ready={ready} anchor={pickerAnchor.current} onClose={busy || verifying ? undefined : closeSidebar}>
             <div className="ssh-sidebar-body">
               {!ready && hostActions}
@@ -868,7 +893,7 @@ function Environment({ context, refresh, children }) {
         )}
         {ready ? (
           <div className="client-workbench" inert={showHosts || undefined}>{children}</div>
-        ) : defaultLocal && !error && candidate?.connection?.state !== "failed" && !expanded ? (
+        ) : showHosts ? null : defaultLocal && !error && candidate?.connection?.state !== "failed" ? (
           <div className="client-loading" role="status">{tr("正在打开 Cage 工作台…")}</div>
         ) : (
           <main className="environment-picker">
@@ -895,23 +920,19 @@ function Environment({ context, refresh, children }) {
                 !localStatus.service_running && (
                   <p>{tr("本机运行组件不可用，可通过 SSH 连接服务器。")}</p>
                 )}
-              {!showHosts && error && (
+              {error && (
                 <p className="error-message" role="alert">
                   {tr(error)}
                 </p>
               )}
               <div className="environment-actions">
-                {!context.client_only &&
-                  (!showHosts || localLost) &&
-                  localButton(windowOnlyChooser ? "进入本机工作台" : "重新连接本机")}
-                {!showHosts && (
-                  <button disabled={Boolean(busy)} onClick={openSidebar}>
-                    <Server size={16} />
-                    {tr("连接 SSH 主机")}
-                  </button>
-                )}
+                {!context.client_only && localButton(windowOnlyChooser ? "进入本机工作台" : "重新连接本机")}
+                <button disabled={Boolean(busy)} onClick={openSidebar}>
+                  <Server size={16} />
+                  {tr("连接 SSH 主机")}
+                </button>
               </div>
-              {!showHosts && hosts.length > 0 && (
+              {hosts.length > 0 && (
                 <div className="environment-recent">
                   <h2>{tr("已保存的主机")}</h2>
                   {hosts.map((item) => (
@@ -924,7 +945,7 @@ function Environment({ context, refresh, children }) {
                 </div>
               )}
               {busy === "local" && <p role="status">{tr("正在连接本机工作台…")}</p>}
-              {!showHosts && candidate?.connection?.state === "failed" && (
+              {candidate?.connection?.state === "failed" && (
                 <p role="alert" className="error-message">
                   {candidate.connection.message}
                 </p>
