@@ -14,6 +14,7 @@ import (
 
 	"al.essio.dev/pkg/shellescape"
 	"github.com/Lee-xeo/Claude-Cage/internal/cliconversation"
+	"github.com/Lee-xeo/Claude-Cage/internal/containerenv"
 	"github.com/Lee-xeo/Claude-Cage/internal/diagnostics"
 )
 
@@ -414,6 +415,13 @@ func (s *Server) createTerminalLocked(input terminalRequest) (*terminalSession, 
 		workspace, err = s.connectProject(input.Workspace, false)
 		if err != nil {
 			return nil, err
+		}
+		// The worker can outlive its mount. Don't start a shell on the empty
+		// directory underneath it or publish a PTY whose initial cd will fail.
+		if containerenv.Configured(s.profile) && cliWorkspaceWithin(guestPath(workspace), guestPath(s.environmentDir())) {
+			if err := s.checkProjectReadable(context.Background(), workspace); err != nil {
+				return nil, err
+			}
 		}
 	}
 	launchCommand := command

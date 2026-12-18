@@ -56,7 +56,7 @@ import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
 import { SessionAccount } from "./session-account";
 import { TerminalMenu } from "./terminal-menu";
-import { TERMINAL_LIMIT, liveTerminalCount } from "./session-order.mjs";
+import { TERMINAL_LIMIT, isLastProjectTerminal, liveTerminalCount } from "./session-order.mjs";
 import { InitializationGate } from "./initialization";
 import { EnvironmentStorage } from "./environment-storage";
 import { ProjectRecovery } from "./project-recovery";
@@ -258,6 +258,7 @@ function App() {
   const terminalTabsScopeRef = useRef(terminalTabsScope);
   terminalTabsScopeRef.current = terminalTabsScope;
   const terminalListRevision = useRef(0);
+  const closingTerminals = useRef(new Set());
   const layoutTabsRef = useRef(tabs);
   layoutTabsRef.current = tabs;
   const { layout, active, setLayout, setActive, layoutRef, activeRef, terminalGroups, setTerminalGroups,
@@ -952,15 +953,16 @@ function App() {
       }
     }
   };
+  const performArchive = async id => {
+    await api("/cli/sessions/" + id + "/archive", {});
+    terminalListRevision.current++;
+    setTabs(list => list.filter(tab => tab.cli_session_id !== id));
+    sessionsChanged();
+    refreshStatus.current?.();
+  };
   const archiveSession = async (session, anchor) => {
     await confirm({title:"归档这段会话？", body:"归档会关闭关联终端。历史将保留，可从设置中的已归档会话恢复。", confirm:"归档会话", pendingLabel:"正在归档…", anchor,
-      submit: async () => {
-        await api("/cli/sessions/" + session.id + "/archive", {});
-        terminalListRevision.current++;
-        setTabs(list => list.filter(tab => tab.cli_session_id !== session.id));
-        sessionsChanged();
-        refreshStatus.current?.();
-      },
+      submit: () => performArchive(session.id),
     });
   };
   const pinSession = async session => {
@@ -1015,26 +1017,32 @@ function App() {
     }
   };
   const closeTab = async (tab, anchor) => {
-    // An ended conversation terminal only holds its output; closing it keeps the conversation.
-    if (tab.cli_session_id && !tab.closed) return archiveSession({id:tab.cli_session_id, title:tab.title}, anchor);
     if (tab.kind === "terminal") {
-      if (
-        !tab.closed &&
-        !(await confirm({
+      const closing = closingTerminals.current;
+      if (closing.has(tab.id)) return;
+      const last = isLastProjectTerminal(tab, tabs, groups, closing);
+      closing.add(tab.id);
+      try {
+        // Ended terminals only hold output. Closing them keeps the conversation.
+        if (tab.cli_session_id && !tab.closed) {
+          if (last) await archiveSession({id:tab.cli_session_id}, anchor);
+          else await performArchive(tab.cli_session_id);
+          return;
+        }
+        if (last && !(await confirm({
           title: tr("关闭 {0}？", tabName(tab, labels, undefined, tr)),
           icon: <Terminal size={27} strokeWidth={2.1} />,
           body: "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
           confirm: "关闭终端",
           danger: true,
-        }))
-      )
-        return;
-      try {
+        }))) return;
         await api("/terminals/" + tab.sessionId, undefined, "DELETE");
         terminalListRevision.current++;
       } catch (e) {
         notify(e.message);
         return;
+      } finally {
+        closing.delete(tab.id);
       }
     } else {
       if (

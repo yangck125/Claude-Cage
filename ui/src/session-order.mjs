@@ -4,6 +4,13 @@ export const sessionKey = tab => tab.cli_session_id ? `session:${tab.cli_session
 export const TERMINAL_LIMIT = 12;
 export const liveTerminalCount = tabs => tabs.filter(tab => tab.kind === "terminal" && !tab.closed).length;
 
+export function isLastProjectTerminal(tab, tabs, groups, closing) {
+  if (tab.closed) return false;
+  const folders = groups.find(group => group.folders.includes(tab.workspace))?.folders || [tab.workspace];
+  return !tabs.some(other => other.kind === "terminal" && other.id !== tab.id &&
+    !other.closed && !other.historySession && !closing.has(other.id) && folders.includes(other.workspace));
+}
+
 export function unassignedTerminalTabs(tabs, projects, projectGroups = []) {
   const folders = new Set(projects.flatMap(path => projectGroups.find(group => group.workspace === path)?.folders || [path]));
   return tabs.filter(tab => tab.kind === "terminal" && !folders.has(tab.workspace));

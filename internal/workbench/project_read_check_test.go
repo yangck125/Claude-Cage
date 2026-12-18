@@ -56,15 +56,21 @@ func TestProjectReadCheckDetectsStalledSSHFS(t *testing.T) {
 		_ = exec.Command("fusermount3", "-uz", mount).Run()
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	})
-	run := func(path string) (time.Duration, error) {
+	run := func(root, path string) (time.Duration, error) {
 		started := time.Now()
-		err := exec.Command("/bin/bash", "-c", projectReadCommand(path, time.Second)).Run()
+		err := exec.Command("/bin/bash", "-c", projectReadCommand(root, path, time.Second)).Run()
 		return time.Since(started), err
 	}
-	if _, err := run(mount); err != nil {
+	if _, err := run(mount, mount); err != nil {
 		t.Fatal("healthy share failed the check:", err)
 	}
-	if _, err := run(source); err == nil {
+	if _, err := run(mount, filepath.Join(mount, "sub")); err != nil {
+		t.Fatal("healthy nested project failed the check:", err)
+	}
+	if _, err := run(mount, filepath.Join(mount, "missing")); err == nil {
+		t.Fatal("missing nested project passed the check")
+	}
+	if _, err := run(source, source); err == nil {
 		t.Fatal("a folder that is not mounted passed the check")
 	}
 	if _, err := os.ReadDir(mount); err != nil {
@@ -74,7 +80,7 @@ func TestProjectReadCheckDetectsStalledSSHFS(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The listing just read is cached, so a directory read would still pass.
-	elapsed, err := run(mount)
+	elapsed, err := run(mount, mount)
 	if err == nil {
 		t.Fatal("stalled share passed the check")
 	}
@@ -84,7 +90,7 @@ func TestProjectReadCheckDetectsStalledSSHFS(t *testing.T) {
 	if err := syscall.Kill(pid, syscall.SIGCONT); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(mount); err != nil {
+	if _, err := run(mount, mount); err != nil {
 		t.Fatal("recovered share failed the check:", err)
 	}
 }

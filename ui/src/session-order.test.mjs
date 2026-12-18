@@ -1,7 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, visibleSession } from "./shell-sessions.mjs";
-import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, liveTerminalCount, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
+import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, isLastProjectTerminal, liveTerminalCount, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
+
+test("only the last live terminal in the same project needs confirmation", () => {
+  const shell = { kind: "terminal", id: "a", workspace: "/Claude" };
+  const managed = { ...shell, id: "b", workspace: "/other", cli_session_id: "session" };
+  const groups = [{ folders: ["/Claude", "/other"] }, { folders: ["/Claude/test"] }];
+  const closed = { ...shell, id: "ended", closed: true };
+  const tabs = [shell, closed, { ...shell, id: "child", workspace: "/Claude/test" },
+    { ...shell, id: "editor", kind: "editor" }, { ...shell, id: "history", historySession: {} }];
+  const closing = new Set();
+  assert.equal(isLastProjectTerminal(closed, tabs, groups, closing), false);
+  assert.equal(isLastProjectTerminal(shell, tabs, groups, closing), true);
+  tabs.push(managed);
+  assert.equal(isLastProjectTerminal(shell, tabs, groups, closing), false);
+  assert.equal(isLastProjectTerminal(managed, tabs, groups, closing), false);
+  assert.equal(isLastProjectTerminal(shell, tabs, [], closing), true);
+  closing.add(managed.id);
+  assert.equal(isLastProjectTerminal(shell, tabs, groups, closing), true);
+});
 
 const sessions = [
   { id: "one", title: "第一段", pinned: true },

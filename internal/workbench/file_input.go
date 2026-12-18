@@ -433,8 +433,9 @@ func (s *Server) fileTargetReady(target, id string) bool {
 // can serve: the lookup of a name that does not exist. A stalled SSHFS
 // transport can still return cached attributes and directory listings.
 const projectReadCheck = `import os, sys
+os.chdir(sys.argv[1])
 try:
-    os.lstat(os.path.join(sys.argv[1], "." + os.urandom(8).hex()))
+    os.lstat("." + os.urandom(8).hex())
 except FileNotFoundError:
     pass
 `
@@ -445,14 +446,15 @@ var errProjectUnreadable = errors.New("项目文件夹暂时无法读取，请�
 // handoff within seconds instead of blocking the Claude Desktop file service.
 // It leaves the transport and mount in place for writes still in progress.
 func (s *Server) checkProjectReadable(ctx context.Context, workspace string) error {
+	mount := workspace
 	s.mu.Lock()
 	if share := s.projectShares[workspace]; share != nil && share.parent != "" {
-		workspace = share.parent
+		mount = share.parent
 	}
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, projectReadTimeout+2*time.Second)
 	defer cancel()
-	if _, err := s.guest(ctx, projectReadCommand(guestPath(workspace), projectReadTimeout)); err != nil {
+	if _, err := s.guest(ctx, projectReadCommand(guestPath(mount), guestPath(workspace), projectReadTimeout)); err != nil {
 		return errProjectUnreadable
 	}
 	return nil
@@ -460,8 +462,8 @@ func (s *Server) checkProjectReadable(ctx context.Context, workspace string) err
 
 const projectReadTimeout = 3 * time.Second
 
-func projectReadCommand(path string, limit time.Duration) string {
-	check := "mountpoint -q -- " + shellescape.Quote(path) + " && exec /usr/bin/python3 -I -c " + shellescape.Quote(projectReadCheck) + " " + shellescape.Quote(path)
+func projectReadCommand(mount, workspace string, limit time.Duration) string {
+	check := "mountpoint -q -- " + shellescape.Quote(mount) + " && exec /usr/bin/python3 -I -c " + shellescape.Quote(projectReadCheck) + " " + shellescape.Quote(workspace)
 	seconds := strconv.FormatFloat(limit.Seconds(), 'f', -1, 64)
 	return "exec timeout --kill-after=1s " + seconds + "s /bin/sh -c " + shellescape.Quote(check)
 }
