@@ -12,10 +12,10 @@ import {
   maxSidebarWidth,
   nextSidebarWidth,
 } from "./sidebar-width.mjs";
-import logo from "./logo.png";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
+  CircleAlert,
   FolderOpen,
   Globe2,
   LoaderCircle,
@@ -2119,7 +2119,21 @@ function App() {
     return <><WorkbenchPending />{dialogs}</>;
   const currentSidebarMax = maxSidebarWidth(typeof window !== "undefined" ? window.innerWidth : 0);
   const launchReady = running && status.ready && !busy && !connectionError && !storageRecovery &&
-    !status.storage_missing && !setupProgress && !status.environment_update_required && network.mode === "open";
+    !status.storage_missing && !setupProgress && !status.environment_update_required;
+  const homeHost = currentClient.mode === "remote" ? currentClient.name : tr("本机");
+  const launchTerminal = workspace && <div className="launch-terminal">
+    <button type="button" onClick={newShellHere}>
+      <TerminalSquare size={18} />{tr("新建终端")}
+      {isMac && <kbd>⌘T</kbd>}
+    </button>
+    <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
+      aria-expanded={terminalChoice?.anchor?.dataset.terminalLocation === "start"}
+      aria-label={tr("新建终端") + " " + shortcut("⌘⇧↵")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
+      onClick={newTerminalHere}>
+      <ChevronDown size={15} />
+    </button>
+    {terminalMenuAt("start")}
+  </div>;
   const startSidebarResize = (event) => {
     if (event.button !== 0 || sidebarDrag.current) return;
     event.preventDefault();
@@ -2489,37 +2503,37 @@ function App() {
             {showHome && (
               <div className="welcome">
                 <div className="welcome-content">
-                  {!launchReady && <img className="welcome-logo" src={logo} alt="Cage" />}
+                  {!launchReady && <EnvironmentShield className="welcome-icon" healthy={false} size={32} />}
                   {launchReady ? (
                     <div className="project-launcher">
                       <header data-project-color={launcherAppearance.color || undefined}>
                         <ProjectIcon icon={launcherAppearance.icon} size={32} />
                         <h1 title={workspace ? project : undefined}>{workspace ? project : tr("工作台")}</h1>
                         <p dir="auto" title={workspace}>
-                          {currentClient.mode === "remote" ? currentClient.name : tr("本机")}
-                          {workspace && <> · {workspace}</>}
+                          {homeHost}{workspace && <> · {workspace}</>}
                         </p>
+                        {network.mode !== "open" && (
+                          <div className="launcher-network" role="status">
+                            <SafetyMessage message={status.network_interruption && !status.network_paused
+                              ? interruptionReason(status.network_interruption, tr)
+                              : tr("{0}。终端与本地文件仍可使用。", tr(network.label))} />
+                          </div>
+                        )}
                       </header>
                       <div className="launch-actions">
-                        {workspace && <div className="launch-terminal">
-                          <button type="button" onClick={newShellHere}>
-                            <TerminalSquare size={18} />{tr("新建终端")}
-                            {isMac && <kbd>⌘T</kbd>}
-                          </button>
-                          <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
-                            aria-expanded={terminalChoice?.anchor?.dataset.terminalLocation === "start"}
-                            aria-label={tr("新建终端") + " " + shortcut("⌘⇧↵")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
-                            onClick={newTerminalHere}>
-                            <ChevronDown size={15} />
-                          </button>
-                          {terminalMenuAt("start")}
-                        </div>}
+                        {launchTerminal}
                         <button type="button" onClick={() => setProjectDialog({ path: "" })}>
                           <FolderOpen size={18} />{tr("打开项目")}<kbd>{shortcut("⌘O")}</kbd>
                         </button>
-                        <button type="button" onClick={newPage}>
-                          <Globe2 size={18} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
-                        </button>
+                        {network.mode === "open" ? (
+                          <button type="button" onClick={newPage}>
+                            <Globe2 size={18} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
+                          </button>
+                        ) : (
+                          <button type="button" onClick={() => openSettings("network")}>
+                            <Globe2 size={18} />{tr("配置网络与代理")}
+                          </button>
+                        )}
                       </div>
                     </div>
                   ) : storageRecovery ? <>
@@ -2546,113 +2560,66 @@ function App() {
                           ? tr("正在打开项目")
                           : tr("正在准备 Cage 环境")
                       : running
-                        ? !status.ready
-                          ? tr("Cage 环境正在连接")
-                          : tr("Cage 环境已就绪")
+                        ? runtimeLabel
                         : setupProxy
                           ? tr("为 Claude 准备独立工作区")
                           : "Claude Cage"}
                   </h1>
-                  {/* One line under the title holds the job or connection
-                      state, or else the steps while the environment is
-                      stopped, so starting does not move the card. */}
-                  <div className="welcome-status">
-                  {busy || (running && (!status.ready || network.mode !== "open")) ? (
-                    <p className="welcome-subtitle">
-                      <SafetyMessage message={busy
-                        ? localizeBackendMessage(status.job.message, tr)
-                        : !status.ready
-                          ? status.environment_update_error || "浏览器连接尚未就绪，可以恢复连接或继续使用终端。"
-                          : status.network_interruption && !status.network_paused
-                            ? interruptionReason(status.network_interruption, tr)
-                            : tr("{0}。终端与本地文件仍可使用。", tr(network.label))} />
-                    </p>
-                  ) : !running && (setupProxy || !projects.length) && (
-                    <ol className="onboarding-steps" aria-label={tr("开始使用 Cage")}>
-                      {["配置代理", "启动环境", "开始工作"].map(
-                        (label, index) => (
-                          <li
-                            key={label}
-                            aria-current={
-                              index === (setupProxy ? 0 : 1)
-                                ? "step"
-                                : undefined
-                            }
-                          >
-                            <span>{index + 1}</span>
-                            {tr(label)}
-                          </li>
-                        ),
-                      )}
-                    </ol>
-                  )}
+                  <div className="welcome-status" role="status">
+                    {busy ? (
+                      <p className="welcome-subtitle"><SafetyMessage message={localizeBackendMessage(status.job.message, tr) || runtimeLabel} /></p>
+                    ) : running ? (
+                      <>
+                        <p className="welcome-subtitle">{homeHost} · {tr(network.label)}</p>
+                        {!status.ready && !connectionError && !status.environment_update_required && (
+                          <p className="welcome-subtitle"><SafetyMessage message="浏览器连接尚未就绪，可以恢复连接或继续使用终端。" /></p>
+                        )}
+                      </>
+                    ) : setupProxy || !projects.length ? (
+                      <ol className="onboarding-steps" aria-label={tr("开始使用 Cage")}>
+                        {["配置代理", "启动环境", "开始工作"].map(
+                          (label, index) => (
+                            <li
+                              key={label}
+                              aria-current={
+                                index === (setupProxy ? 0 : 1)
+                                  ? "step"
+                                  : undefined
+                              }
+                            >
+                              <span>{index + 1}</span>
+                              {tr(label)}
+                            </li>
+                          ),
+                        )}
+                      </ol>
+                    ) : <p className="welcome-subtitle">{homeHost} · {tr("环境已停止")}</p>}
                   </div>
-                  <div className="start-project-box">
-                    <div className="start-project-row">
-                      <div className="environment-summary">
-                        <span className="environment-shield-badge" aria-hidden="true">
-                          <EnvironmentShield
-                            healthy={status.ready && network.mode === "open"}
-                            size={20}
-                          />
-                        </span>
-                        <span className="environment-summary-copy">
-                          <strong>{tr("Cage 隔离环境")}</strong>
-                          <small className="environment-status-line">
-                            <i className={`status-dot ${network.mode}`} />
-                            {busy
-                              ? runtimeLabel
-                              : running
-                                ? tr(network.label)
-                                : setupProxy
-                                  ? tr("等待配置代理")
-                                  : tr("环境已停止")}
-                          </small>
-                        </span>
-                      </div>
-                      <button
-                        className="primary"
-                        ref={showHome ? terminalTrigger : undefined}
-                        data-terminal-location="start"
+                  <div className="launch-actions environment-actions-list">
+                    {!busy && !running && !account?.guest_system && status.local_vm_storage && !isRemoteClient() && <GuestSystemPicker system={guestSystem} onChange={setGuestSystem} />}
+                    {(!running || !status.ready || busy) && (
+                      <button type="button"
                         disabled={busy || Boolean(connectionError) || (!running && !setupProxy &&
                           ((!account?.guest_system && status.local_vm_storage && !isRemoteClient() && guestSystem === undefined) || !validGuestChoice(guestSystem)))}
-                        onClick={(event) => {
+                        onClick={() => {
                           if (!running && setupProxy) openSettings("network");
-                          else if (!running || !status.ready)
-                            startEnvironment(!running && guestSystem ? { guest_system: guestSystem.guest_system } : {});
-                          else if (!workspace)
-                            setProjectDialog({ path: "" });
-                          else newTerminal(workspace, event.currentTarget);
+                          else startEnvironment(!running && guestSystem ? { guest_system: guestSystem.guest_system } : {});
                         }}
                       >
-                        {busy ? (
-                          <LoaderCircle size={16} className="spin" />
-                        ) : !running && setupProxy ? (
-                          <Globe2 size={16} />
-                        ) : !running ? (
-                          <Power size={16} />
-                        ) : !status.ready ? (
-                          <RefreshCw size={16} />
-                        ) : !workspace ? (
-                          <FolderOpen size={16} />
-                        ) : (
-                          <TerminalSquare size={16} />
-                        )}
-                        {busy
-                          ? tr("正在处理…")
-                          : !running
-                            ? setupProxy
-                              ? tr("配置网络与代理")
-                              : guestSystem?.pending ? tr("继续安装") : tr("启动 Cage 环境")
-                            : !status.ready
-                              ? tr("恢复浏览器")
-                              : !workspace
-                                ? tr("打开项目")
-                                : tr("新建终端")}
+                        {busy ? <LoaderCircle size={18} className="spin" />
+                          : running ? <RefreshCw size={18} />
+                          : setupProxy ? <Globe2 size={18} /> : <Power size={18} />}
+                        {busy ? tr("正在处理…")
+                          : running ? tr("恢复浏览器")
+                          : setupProxy ? tr("配置网络与代理")
+                          : guestSystem?.pending ? tr("继续安装") : tr("启动 Cage 环境")}
                       </button>
-                    </div>
-                    {!busy && !running && !account?.guest_system && status.local_vm_storage && !isRemoteClient() && <GuestSystemPicker system={guestSystem} onChange={setGuestSystem} />}
-                    {terminalMenuAt("start")}
+                    )}
+                    {running && !busy && !connectionError && (launchTerminal || (status.ready && (
+                      <button type="button" onClick={() => setProjectDialog({ path: "" })}>
+                        <FolderOpen size={18} />{tr("打开项目")}
+                      </button>
+                    )))}
                   </div>
                   </>}
                   {status.project_error && (
@@ -2697,7 +2664,7 @@ function App() {
                   )}
                   {!storageRecovery && !setupProgress && status.job?.error && (
                     <div className="start-error" role="alert">
-                      <strong>{status.job.message ? localizeBackendMessage(status.job.message, tr) : tr("本次操作未完成")}</strong>
+                      <strong><CircleAlert size={16} aria-hidden="true" />{status.job.message ? localizeBackendMessage(status.job.message, tr) : tr("本次操作未完成")}</strong>
                       <p><SafetyMessage message={status.job.error} /></p>
                       {running && status.job.error.includes("客机磁盘空间不足") && (
                         <button onClick={() => openSettings("project")}>{tr("查看客机磁盘用量")}</button>
@@ -2728,7 +2695,7 @@ function App() {
             <div className="desktop-sidebar-reveal">{sidebarButton()}</div>
           )}
           {mic.demand && <div className="workbench-mic"><MicrophoneIndicator mic={mic} /></div>}
-          {(toast || busy || (running && !status.ready)) && (
+          {(toast || ((!showHome || managementPage) && (busy || (running && !status.ready)))) && (
             <div className="workbench-notice" role="status">
               <span className={toast && toastTone === "error" ? "error" : undefined}>
                 <SafetyMessage message={toast || (busy ? status.job.message : "环境运行中 · 浏览器待恢复")} />

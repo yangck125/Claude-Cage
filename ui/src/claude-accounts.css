@@ -13,11 +13,12 @@
   align-items: center;
   gap: 12px;
   padding: 0 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-subtle);
 }
 .management-header h1 {
   margin: 0;
-  font-size: 1.1429rem;
+  font-size: 1.07rem;
+  color: var(--strong);
   font-weight: 600;
 }
 .management-content {

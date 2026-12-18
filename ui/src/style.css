@@ -52,7 +52,12 @@
   --radius-xs: 5px;
   --radius-sm: 7px;
   --radius-md: 10px;
+  --radius-menu: 12px;
   --radius-lg: 14px;
+  --launch-width: 384px;
+  --launch-title: 1.75rem;
+  --launch-gap: clamp(26px, 5vh, 40px);
+  --alert-surface: color-mix(in srgb, var(--danger) 6%, var(--paper));
   --radius-xl: 18px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 130ms;
@@ -348,7 +353,7 @@ button {
   gap: 7px;
   cursor: var(--control-cursor, default);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--paper);
   color: var(--ink);
   min-height: 34px;
@@ -381,12 +386,11 @@ button.primary {
   border-color: var(--button);
   color: var(--button-ink);
   font-weight: 520;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  box-shadow: none;
 }
 button.primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.16);
+  background: color-mix(in srgb, var(--button) 90%, var(--button-ink));
+  border-color: var(--button);
 }
 button.primary.danger,
 button.primary.danger:hover:not(:disabled) {
@@ -455,7 +459,7 @@ button.large {
   min-width: 220px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-menu);
   padding: 5px;
   box-shadow: var(--shadow-md);
   color: var(--ink);
@@ -468,7 +472,7 @@ button.large {
   justify-content: start;
   padding: 8px 10px;
   min-height: 32px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-size: 0.9286rem;
 }
 .menu button:hover:not(:disabled) {
@@ -925,7 +929,7 @@ button.large {
   white-space: nowrap;
 }
 .connection-banner {
-  background: color-mix(in srgb, var(--danger) 8%, var(--paper));
+  background: var(--alert-surface);
   border-bottom: 1px solid color-mix(in srgb, var(--danger) 24%, var(--line));
   color: var(--danger);
   font-size: 0.8571rem;
@@ -976,8 +980,8 @@ button.large {
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: rgb(0 0 0 / 0.34);
-  backdrop-filter: blur(6px);
+  background: rgb(16 19 26 / 18%);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -995,7 +999,7 @@ button.large {
   border: 1px solid var(--line);
   background: var(--paper);
   color: var(--ink);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   animation: modal-enter 180ms var(--ease-out);
@@ -1009,7 +1013,7 @@ button.large {
   align-items: center;
   justify-content: space-between;
   padding: 0 18px 0 22px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-subtle);
   flex: none;
 }
 .modal h2 {
@@ -1029,14 +1033,15 @@ button.large {
 .modal-footer {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   padding: 14px 22px;
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--chrome) 75%, var(--paper));
+  border-top: 1px solid var(--line-subtle);
+  background: var(--paper);
   flex: none;
 }
 .modal-footer button {
-  font-size: 0.8571rem;
+  border-radius: var(--radius-md);
+  min-height: 36px;
 }
 .save-note {
   font-size: 0.7857rem;
@@ -1398,14 +1403,18 @@ button.large {
   margin: 7px 0 0;
   color: var(--ink);
 }
+.error-message, .start-error {
+  background: var(--alert-surface);
+  border: 1px solid color-mix(in srgb, var(--danger) 16%, transparent);
+  border-radius: var(--radius-md);
+  padding: 12px 15px;
+  font-size: .93rem;
+  line-height: 1.6;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
 .error-message {
-  border: 1px solid color-mix(in srgb, var(--danger) 28%, var(--line));
-  background: color-mix(in srgb, var(--danger) 7%, var(--paper));
   color: var(--danger);
-  padding: 11px 14px;
-  border-radius: 8px;
-  font-size: 0.8571rem;
-  line-height: 1.7;
   margin-top: 17px;
 }
 .transfer-text {
@@ -2571,105 +2580,75 @@ svg {
   white-space: normal;
   overflow-wrap: anywhere;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-md);
   background: var(--chrome);
   color: var(--ink);
 }
-.launch-actions button > svg { color: var(--accent); stroke-width: 1.75; }
-.launch-actions button:enabled:is(:hover, [aria-expanded="true"]) { background: var(--selected); }
-.launch-actions button:enabled:active { transform: none; background: var(--line); }
+.launch-actions > button > svg, .launch-terminal > button > svg { color: var(--accent); stroke-width: 1.75; }
+:is(.launch-terminal, .launch-actions) > button:enabled:is(:hover, [aria-expanded="true"]) { background: var(--selected); }
+:is(.launch-terminal, .launch-actions) > button:enabled:active { transform: none; background: var(--line); }
 .launch-actions button:focus-visible { z-index: 1; }
 :root[data-preset="high-contrast"] .launch-actions button { box-shadow: inset 0 0 0 1px var(--ink); }
 .welcome {
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
-  padding: 40px 24px;
+  padding: 28px 20px 48px;
   overflow: auto;
-  background:
-    radial-gradient(60% 42% at 50% 0%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 72%),
-    var(--paper);
-}
-:root[data-preset="high-contrast"] .welcome {
   background: var(--paper);
 }
 .welcome-content {
   width: min(100%, 460px);
   text-align: center;
-  padding-bottom: 40px;
   animation: surface-enter 220ms var(--ease-out);
 }
-/* The home page, unlike the taller setup and recovery pages, is anchored at
-   the top, where centring would put it. What changes while the environment
-   starts (system picker, errors) grows downwards instead of re-centring the
-   logo and title. */
-.welcome-content:has(> .welcome-status) {
-  align-self: start;
-  margin-top: clamp(0px, 100vh - 535px, 50vh - 195px);
+.welcome-content:has(> :is(.project-launcher, .welcome-status)) {
+  width: min(100%, var(--launch-width));
+  container-type: inline-size;
 }
-.welcome-logo {
-  display: block;
-  width: 64px;
-  height: 64px;
-  object-fit: contain;
-  border-radius: 16px;
-  margin: 0 auto 14px;
-  box-shadow: var(--shadow-sm);
+.welcome:has(.project-launcher), .welcome .launch-actions {
+  -webkit-user-select: none;
+  user-select: none;
 }
 .welcome h1 {
-  font-size: 1.7143rem;
+  font-size: var(--launch-title);
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  margin: 0 0 28px;
+  letter-spacing: -.025em;
+  line-height: 1.35;
+  margin: 0 0 22px;
   color: var(--strong);
   overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-user-select: none;
+  user-select: none;
 }
-.welcome h1:has(+ .welcome-subtitle) {
-  margin-bottom: 0;
-}
-.welcome h1:has(+ .welcome-status) {
-  margin-bottom: 14px;
-}
-/* The status line keeps its height whether it shows a state, the steps or
-   nothing. */
+.welcome h1:has(+ :is(.welcome-subtitle, .welcome-status)) { margin-bottom: 0; }
 .welcome-status {
-  min-height: calc(0.9286rem * 1.65);
-  margin-bottom: 22px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 var(--launch-gap);
 }
-.welcome-status > .welcome-subtitle,
-.welcome-status > .onboarding-steps {
-  margin: 0;
-}
-.welcome-subtitle {
-  font-size: 0.9286rem;
-  line-height: 1.65;
-  margin: 8px 0 26px;
+.welcome-subtitle, .launcher-network {
+  font-size: .93rem;
+  line-height: 1.55;
   color: var(--muted);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.start-project-box {
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 15px;
-  background: var(--paper);
-  box-shadow: var(--shadow-sm);
-  overflow: hidden;
-  transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
-}
-.start-project-box:hover {
-  border-color: color-mix(in srgb, var(--ink) 14%, var(--line));
-}
+.welcome-subtitle { margin: 8px 0 26px; }
+.welcome-status > .welcome-subtitle { margin: 0; }
+.launcher-network { margin-top: 10px; }
+.environment-actions-list .guest-system-picker { padding: 0; text-align: start; }
 .onboarding-steps {
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 10px;
   padding: 0;
-  margin: 0 0 18px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
   list-style: none;
   color: var(--muted);
   font-size: 0.8571rem;
@@ -2706,50 +2685,19 @@ svg {
   border-color: var(--strong);
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.14);
 }
-.start-project-row {
+.start-error {
+  margin-top: 20px;
+  color: var(--ink);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.start-error > strong {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 18px;
+  gap: 8px;
 }
-.start-project-row .primary {
-  flex: none;
-  border-radius: 9px;
-  padding: 8px 16px;
-  min-height: 38px;
-  font-size: 0.9286rem;
-}
-.environment-shield-badge {
-  width: 40px;
-  height: 40px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 11px;
-  background: var(--chrome);
-  border: 1px solid var(--line-subtle);
-  color: var(--strong);
-}
-.environment-status-line {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 0.8571rem;
-}
-.start-error {
-  background: color-mix(in srgb, var(--danger) 5%, var(--paper));
-  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--line));
-  border-left: 3px solid var(--danger);
-  border-radius: 10px;
-  text-align: left;
-  padding: 14px 16px;
-  margin-top: 20px;
-  font-size: 0.9286rem;
-  line-height: 1.7;
-  overflow-wrap: anywhere;
-}
+.start-error > .text-button { padding-inline: 0; min-height: 28px; }
+.start-error > p:last-child { margin-bottom: 0; }
 .project-connection-errors {
   list-style: none;
   padding: 0;
@@ -2792,7 +2740,7 @@ svg {
   border: 1px solid var(--line);
   background: var(--input);
   color: var(--ink);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   padding: 10px 12px;
   min-width: 0;
   width: 100%;
@@ -3141,12 +3089,6 @@ svg {
   .welcome {
     padding: 24px 20px;
   }
-  .welcome h1 {
-    font-size: 1.7143rem;
-  }
-  .welcome-content {
-    padding-bottom: 0;
-  }
   .settings-content {
     padding: 32px 24px;
   }
@@ -3226,30 +3168,6 @@ svg {
 /* Status uses a check shape and text as well as the existing success token. */
 .environment-shield.healthy {
   color: var(--success);
-}
-.environment-summary {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  min-width: 0;
-  text-align: left;
-}
-.environment-summary-copy {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-.environment-summary strong {
-  color: var(--strong);
-  font-weight: 560;
-  font-size: 1rem;
-  /* One line: the button beside it changes width while the environment starts. */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.environment-summary small {
-  color: var(--muted);
 }
 
 /* Browser pages share a horizontal strip; project terminals stay in the sidebar. */

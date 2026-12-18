@@ -26,10 +26,6 @@
 :root[data-translucent="true"] .settings-page {
   background: transparent;
 }
-button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--button) 90%, var(--button-ink));
-  border-color: var(--button);
-}
 .appearance-title-row {
   display: flex;
   align-items: baseline;

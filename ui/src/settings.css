@@ -19,7 +19,7 @@
   --s-md: 1.0714rem;
   --s-lg: 1.2143rem;
   --s-xl: 1.8571rem;
-  --s-radius: 10px;
+  --s-radius: var(--radius-md);
   --s-control: 40px;
   --s-content: 760px;
   --s-gutter: max(48px, calc((100% - var(--s-content)) / 2));
@@ -87,21 +87,12 @@
   color: var(--strong);
 }
 .settings-page .settings-sidebar nav button.selected {
-  font-weight: 600;
-  color: var(--strong);
-}
-.settings-page .settings-sidebar nav button.selected::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 2px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--accent);
+  background: color-mix(in srgb, var(--sidebar-ink) 8%, var(--sidebar));
+  color: var(--sidebar-ink);
+  font-weight: 520;
 }
 .settings-page .settings-sidebar nav button.selected svg {
-  color: var(--strong);
+  color: var(--accent);
 }
 
 /* ── Content column ──────────────────────────────────────── */
@@ -1073,13 +1064,13 @@
   backdrop-filter: blur(8px);
 }
 .settings-page .settings-footer .save-note {
-  margin-right: auto;
+  margin-inline-end: auto;
   font-size: var(--s-sm);
 }
 .settings-page .settings-footer button {
   min-height: 38px;
   padding: 6px 18px;
-  border-radius: 8px;
+  border-radius: var(--s-radius);
   font-size: var(--s-sm);
 }
 .settings-page .settings-footer button.primary {

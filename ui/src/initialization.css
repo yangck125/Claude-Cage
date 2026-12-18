@@ -1,10 +1,7 @@
 .initialization {
   height: 100%; min-height: 0; overflow: auto; color: var(--ink);
-  background:
-    radial-gradient(60% 38% at 50% 0%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 72%),
-    var(--paper);
+  background: var(--paper);
 }
-:root[data-preset="high-contrast"] .initialization { background: var(--paper); }
 .initialization-brand { display: flex; align-items: center; gap: 10px; padding: 24px 32px; }
 .initialization-brand img { width: 28px; height: 28px; border-radius: 7px; }
 .initialization-brand strong { font-size: 18px; color: var(--strong); letter-spacing: -0.02em; }
@@ -16,7 +13,7 @@
 .initialization-steps [aria-current] { color: var(--strong); font-weight: 560; }
 .initialization-steps [aria-current] > span { background: var(--strong); color: var(--paper); border-color: var(--strong); box-shadow: var(--shadow-xs); }
 .initialization-title { margin-bottom: 28px; }
-.initialization h1 { font-size: 28px; line-height: 1.3; font-weight: 550; letter-spacing: -.4px; margin: 0 0 12px; color: var(--strong); }
+.initialization h1 { font-size: var(--launch-title); line-height: 1.35; font-weight: 600; letter-spacing: -.025em; margin: 0 0 12px; color: var(--strong); }
 .initialization-title > p { margin: 0; color: var(--muted); font-size: 15px; }
 .initialization-stage { animation: initialization-enter 160ms ease-out; }
 .initialization .guest-system-picker { padding: 0; margin-bottom: 28px; font-size: 15px; }
