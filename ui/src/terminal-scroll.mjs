@@ -1,3 +1,80 @@
+// xterm's DOM renderer normally replaces every span twice on a wheel scroll:
+// once for the viewport and again for the selection, even when it is empty.
+function reuseHistoryRows(terminal, renderer) {
+  const core = terminal._core;
+  const renderRows = renderer.renderRows;
+  const select = renderer.handleSelectionChanged;
+  let selection = false;
+  let previous;
+  function invalidate() {
+    previous = undefined;
+  }
+
+  renderer.handleSelectionChanged = function (start, end, column) {
+    const selected = Boolean(start && end && (start[0] !== end[0] || start[1] !== end[1]));
+    if (!selected && !selection) return;
+    selection = selected;
+    invalidate();
+    select.call(this, start, end, column);
+  };
+
+  renderer.renderRows = function (start, end) {
+    const buffer = core.buffer;
+    const rows = this._rowElements;
+    const top = buffer.ydisp;
+    if (selection || core.linkifier?.currentLink || !buffer.ybase || start !== 0 ||
+        end !== terminal.rows - 1 || rows.length !== terminal.rows) {
+      invalidate();
+      return renderRows.call(this, start, end);
+    }
+
+    // A full ring buffer can drop lines during a gesture, so match line
+    // objects instead of row numbers. Keep at most one screen of references.
+    const last = previous;
+    const lines = rows.map((_, i) => buffer.lines.get(top + i));
+    previous = { top, lines, history: Math.min(buffer.ybase - top, rows.length) };
+    if (!last?.lines.length || last.top === top) return renderRows.call(this, start, end);
+
+    const oldStart = Math.max(0, last.lines.indexOf(lines[0]));
+    const newStart = Math.max(0, lines.indexOf(last.lines[0]));
+    const overlap = Math.min(last.lines.length - oldStart, lines.length - newStart);
+    for (let i = 0; i < overlap; i++) {
+      if (last.lines[oldStart + i] !== lines[newStart + i]) return renderRows.call(this, start, end);
+    }
+
+    // Keep xterm's row array and the actual DOM in the same order for links,
+    // selections, resize and cursor updates. Only paint the uncovered ends.
+    if (oldStart) {
+      const moved = rows.splice(0, oldStart);
+      rows.at(-1).after(...moved);
+      rows.push(...moved);
+    } else if (newStart) {
+      const moved = rows.splice(-newStart);
+      rows[0].before(...moved);
+      rows.unshift(...moved);
+    }
+    if (newStart) renderRows.call(this, 0, newStart - 1);
+    if (newStart + overlap <= end) renderRows.call(this, newStart + overlap, end);
+  };
+
+  const resize = terminal.onResize(invalidate);
+  const bufferChange = terminal.buffer.onBufferChange(invalidate);
+  const options = core.optionsService.onOptionChange(invalidate);
+  // Live lines (including the cursor) can change in place between frames.
+  // Once output arrives, only the immutable history remains reusable.
+  const output = terminal.onWriteParsed(() => {
+    if (previous) previous.lines.length = previous.history;
+  });
+  return () => {
+    renderer.renderRows = renderRows;
+    renderer.handleSelectionChanged = select;
+    resize.dispose();
+    bufferChange.dispose();
+    options.dispose();
+    output.dispose();
+  };
+}
+
 // xterm 6 keeps a pixel scroll position but renders only the nearest whole
 // line. Apply the remainder after xterm paints, using its existing frame queue
 // so text, selection and cursor move together even during trackpad momentum.
@@ -10,6 +87,7 @@ export function enablePixelScroll(terminal) {
   // Only the pinned DOM renderer exposes the cell and row metrics we need.
   if (!screen || !viewport?.onScroll || !renderer?._rowFactory?.createRow || !renderer._rowContainer) return;
 
+  const restoreRenderer = reuseHistoryRows(terminal, renderer);
   const edge = document.createElement("div");
   edge.style.position = "absolute";
   edge.style.overflow = "hidden";
@@ -75,6 +153,7 @@ export function enablePixelScroll(terminal) {
   const bufferChange = terminal.buffer.onBufferChange(clear);
   return () => {
     disposed = true;
+    restoreRenderer();
     scroll.dispose();
     output.dispose();
     resize.dispose();
