@@ -207,7 +207,7 @@ function HostPicker({ ready, anchor, onClose, actions, refresh, children }) {
         <div className="ssh-welcome-actions">
           <img src={logo} alt="" />
           <h1>Cage</h1>
-          {actions}
+          <div className="launch-actions">{actions}</div>
         </div>
         <LanguageSettings compact />
       </section>

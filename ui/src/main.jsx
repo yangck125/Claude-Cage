@@ -1809,6 +1809,7 @@ function App() {
   ]);
   const project = tr(projectName(contentWorkspace, groups, tr("新项目")));
   const tabLayoutKey = status?.environment_identity_directory || status?.environment_directory || status?.workspace;
+  const launcherAppearance = projectAppearance(savedProjectAppearance[tabLayoutKey], workspace);
   const metadata = { ...(savedTabs[tabLayoutKey] || {}), ...(privateTabMetadata[tabLayoutKey] || {}) };
   for (const tab of tabs) {
     if (tab.cli_session_id && tab.metadata_set) metadata[tab.id] = {
@@ -2491,34 +2492,35 @@ function App() {
                   {!launchReady && <img className="welcome-logo" src={logo} alt="Cage" />}
                   {launchReady ? (
                     <div className="project-launcher">
-                      <header>
-                        <ProjectIcon icon={projectAppearance(savedProjectAppearance[tabLayoutKey], workspace).icon} size={32} />
-                        <div>
-                          <h1 title={workspace ? project : undefined}>{workspace ? project : tr("工作台")}</h1>
-                          <p dir="auto" title={workspace}>
-                            {currentClient.mode === "remote" ? currentClient.name : tr("本机")}
-                            {workspace && <> · {workspace}</>}
-                          </p>
-                        </div>
+                      <header data-project-color={launcherAppearance.color || undefined}>
+                        <ProjectIcon icon={launcherAppearance.icon} size={32} />
+                        <h1 title={workspace ? project : undefined}>{workspace ? project : tr("工作台")}</h1>
+                        <p dir="auto" title={workspace}>
+                          {currentClient.mode === "remote" ? currentClient.name : tr("本机")}
+                          {workspace && <> · {workspace}</>}
+                        </p>
                       </header>
-                      {workspace && <div className="launch-terminal">
-                        <button type="button" onClick={newShellHere}>
-                          <TerminalSquare size={17} />{tr("新建终端")}
-                          {isMac && <kbd>⌘T</kbd>}
+                      <div className="launch-actions">
+                        {workspace && <div className="launch-terminal">
+                          <button type="button" onClick={newShellHere}>
+                            <TerminalSquare size={18} />{tr("新建终端")}
+                            {isMac && <kbd>⌘T</kbd>}
+                          </button>
+                          <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
+                            aria-expanded={terminalChoice?.anchor?.dataset.terminalLocation === "start"}
+                            aria-label={tr("新建终端") + " " + shortcut("⌘⇧↵")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
+                            onClick={newTerminalHere}>
+                            <ChevronDown size={15} />
+                          </button>
+                          {terminalMenuAt("start")}
+                        </div>}
+                        <button type="button" onClick={() => setProjectDialog({ path: "" })}>
+                          <FolderOpen size={18} />{tr("打开项目")}<kbd>{shortcut("⌘O")}</kbd>
                         </button>
-                        <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
-                          aria-label={tr("新建终端") + " " + shortcut("⌘⇧↵")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
-                          onClick={newTerminalHere}>
-                          <ChevronDown size={15} />
+                        <button type="button" onClick={newPage}>
+                          <Globe2 size={18} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
                         </button>
-                        {terminalMenuAt("start")}
-                      </div>}
-                      <button type="button" onClick={() => setProjectDialog({ path: "" })}>
-                        <FolderOpen size={17} />{tr("打开项目")}<kbd>{shortcut("⌘O")}</kbd>
-                      </button>
-                      <button type="button" onClick={newPage}>
-                        <Globe2 size={17} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
-                      </button>
+                      </div>
                     </div>
                   ) : storageRecovery ? <>
                     <h1>{tr("环境存储需要恢复")}</h1>

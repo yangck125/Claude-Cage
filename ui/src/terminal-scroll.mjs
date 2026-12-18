@@ -83,123 +83,6 @@ function reuseHistoryRows(terminal, renderer) {
   };
 }
 
-// Like Herdr's terminal.rs, use the text grid for both painting and hit
-// testing. Only the painted edges are snapped to physical pixels.
-function enableHistoryBar(terminal, reset) {
-  const track = document.createElement("div");
-  const thumb = document.createElement("div");
-  track.className = "terminal-history";
-  track.setAttribute("aria-hidden", "true");
-  track.append(thumb);
-  terminal.element.append(track);
-  let drag;
-  let appOffset = 0;
-
-  function geometry() {
-    const { type, baseY, viewportY } = terminal.buffer.active;
-    const cell = terminal._core._renderService.dimensions.css.cell.height;
-    if (!cell || terminal.cols <= 4) return;
-    const height = cell * terminal.rows;
-    // A full-screen app can own all scrolling and report no history size.
-    // Give it a relative grip, with one screen of wheel input per track.
-    if (type !== "normal" || !baseY) {
-      const app = terminal.modes.mouseTrackingMode !== "none";
-      const size = Math.min(height, 2 * cell);
-      const travel = height - size;
-      return { height, size, travel, app, top: travel * (1 - appOffset), baseY: 0 };
-    }
-    const size = Math.max(cell, height * terminal.rows / (baseY + terminal.rows));
-    const travel = height - size;
-    return { height, size, travel, baseY, top: travel * viewportY / baseY };
-  }
-
-  function update() {
-    const bar = geometry();
-    track.hidden = !bar;
-    if (!bar) return finish();
-    if (!bar.app) appOffset = 0;
-    thumb.hidden = !bar.baseY && !bar.app;
-    if (drag && drag.app !== bar.app) finish();
-    const scale = window.devicePixelRatio || 1;
-    const snap = value => Math.round(value * scale) / scale;
-    const top = snap(bar.top);
-    track.style.height = snap(bar.height) + "px";
-    thumb.style.height = (snap(bar.top + bar.size) - top) + "px";
-    thumb.style.transform = "translateY(" + top + "px)";
-  }
-
-  function reportWheel(coords, rows) {
-    // The encoder converts each report to 1-based coordinates in place.
-    for (let i = 0; i < Math.abs(rows); i++) {
-      terminal._core.coreMouseService.triggerMouseEvent({ ...coords, button: 4, action: rows < 0 ? 0 : 1 });
-    }
-    if (!terminal.buffer.active.baseY) {
-      appOffset = Math.min(1, Math.max(0, appOffset - rows / terminal.rows));
-      update();
-    }
-  }
-
-  function move(event) {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    const bar = geometry();
-    if (!bar || !bar.travel || drag.app !== bar.app) return;
-    const y = Math.max(0, Math.min(bar.height, event.clientY - drag.origin));
-    // Rebase a grab that ran past the rail so reversing is immediate.
-    drag.grab = Math.max(y - bar.travel, Math.min(drag.grab, y));
-    const fraction = (y - drag.grab) / bar.travel;
-    if (bar.app) {
-      const rows = Math.round((fraction + appOffset - 1) * terminal.rows);
-      if (rows) reportWheel(drag.coords, rows);
-    } else {
-      terminal.scrollToLine(Math.round(fraction * bar.baseY));
-    }
-  }
-
-  function start(event) {
-    if (event.button !== 0 || drag) return;
-    const bar = geometry();
-    if (!bar || !bar.travel || (!bar.app && !bar.baseY)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    reset();
-    const origin = track.getBoundingClientRect().top;
-    const offset = event.clientY - origin - bar.top;
-    const inside = offset >= 0 && offset <= bar.size;
-    const core = terminal._core;
-    const coords = bar.app && core._mouseService.getMouseReportCoords(event, core.screenElement);
-    if (bar.app && !coords) return;
-    track.setPointerCapture(event.pointerId);
-    drag = { pointerId: event.pointerId, origin, grab: inside ? offset : bar.size / 2, app: bar.app, coords };
-    if (!inside) move(event);
-  }
-
-  function finish(event) {
-    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
-    if (track.hasPointerCapture(drag.pointerId)) track.releasePointerCapture(drag.pointerId);
-    drag = null;
-  }
-  const controller = new AbortController();
-  const options = { signal: controller.signal };
-  track.addEventListener("pointerdown", start, options);
-  track.addEventListener("pointermove", move, options);
-  track.addEventListener("pointerup", finish, options);
-  track.addEventListener("pointercancel", finish, options);
-  track.addEventListener("lostpointercapture", finish, options);
-  const rendered = terminal.onRender(update);
-  const mode = terminal._core.coreMouseService.onProtocolChange(update);
-  const bufferChange = terminal.buffer.onBufferChange(update);
-  update();
-  function dispose() {
-    finish();
-    controller.abort();
-    rendered.dispose();
-    mode.dispose();
-    bufferChange.dispose();
-    track.remove();
-  }
-  return { reportWheel, dispose };
-}
-
 // Use the same whole-row thresholds for scrollback, alternate screens and
 // mouse reports. xterm otherwise emits at most one key/report per event.
 export function enableMacScroll(terminal) {
@@ -247,7 +130,7 @@ export function enableMacScroll(terminal) {
     // While browsing history, keep scrolling locally until the live edge.
     const mouse = terminal.modes.mouseTrackingMode !== "none";
     const history = buffer.type === "normal" && buffer.baseY > 0 &&
-      (!mouse || buffer.viewportY < buffer.baseY || event.target.closest(".terminal-history"));
+      (!mouse || buffer.viewportY < buffer.baseY);
     if (history && ((buffer.viewportY === 0 && event.deltaY < 0) ||
         (buffer.viewportY === buffer.baseY && event.deltaY > 0))) {
       reset();
@@ -261,20 +144,22 @@ export function enableMacScroll(terminal) {
       if (buffer.viewportY === 0 || buffer.viewportY === buffer.baseY) reset();
     } else if (mouse) {
       const coords = core._mouseService.getMouseReportCoords(event, core.screenElement);
-      if (coords) historyBar.reportWheel(coords, rows);
+      if (!coords) return;
+      // xterm converts each report to 1-based coordinates in place.
+      for (let i = 0; i < Math.abs(rows); i++) {
+        core.coreMouseService.triggerMouseEvent({ ...coords, button: 4, action: rows < 0 ? 0 : 1 });
+      }
     } else if (buffer.type === "alternate") {
       const prefix = terminal.modes.applicationCursorKeysMode ? "\x1bO" : "\x1b[";
       terminal.input((prefix + (rows < 0 ? "A" : "B")).repeat(Math.abs(rows)));
     }
   }
 
-  const historyBar = enableHistoryBar(terminal, reset);
   const resize = terminal.onResize(reset);
   const bufferChange = terminal.buffer.onBufferChange(reset);
   terminal.element.addEventListener("wheel", wheel, { capture: true, passive: false });
   return () => {
     terminal.element.removeEventListener("wheel", wheel, true);
-    historyBar.dispose();
     resize.dispose();
     bufferChange.dispose();
     restoreRenderer();
