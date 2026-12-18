@@ -444,10 +444,15 @@ var errProjectUnreadable = errors.New("项目文件夹暂时无法读取，请�
 // checkProjectReadable bounds the check, so a stalled share fails this
 // handoff within seconds instead of blocking the Claude Desktop file service.
 // It leaves the transport and mount in place for writes still in progress.
-func (s *Server) checkProjectReadable(ctx context.Context, path string) error {
+func (s *Server) checkProjectReadable(ctx context.Context, workspace string) error {
+	s.mu.Lock()
+	if share := s.projectShares[workspace]; share != nil && share.parent != "" {
+		workspace = share.parent
+	}
+	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, projectReadTimeout+2*time.Second)
 	defer cancel()
-	if _, err := s.guest(ctx, projectReadCommand(path, projectReadTimeout)); err != nil {
+	if _, err := s.guest(ctx, projectReadCommand(guestPath(workspace), projectReadTimeout)); err != nil {
 		return errProjectUnreadable
 	}
 	return nil
@@ -530,7 +535,7 @@ func (s *Server) fileInputAction(w http.ResponseWriter, r *http.Request) {
 		// The environment folder is a local guest directory; client mounts
 		// keep their own liveness checks.
 		if workspace != s.environmentDir() && !isClientMountPath(workspace) {
-			if err := s.checkProjectReadable(ctx, path); err != nil {
+			if err := s.checkProjectReadable(ctx, workspace); err != nil {
 				http.Error(w, err.Error(), http.StatusServiceUnavailable)
 				return
 			}

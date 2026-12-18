@@ -111,6 +111,13 @@ func (s *Server) checkProjectFoldersIdle(ctx context.Context, folders []string, 
 	}
 	s.mu.Lock()
 	preferences := s.preferences
+	// A parent unmount also disconnects any terminals using its subprojects.
+	folders = slices.Clone(folders)
+	for path, share := range s.projectShares {
+		if share.parent != "" && slices.Contains(folders, share.parent) {
+			folders = append(folders, path)
+		}
+	}
 	for use := range s.hostCLIUses {
 		for _, folder := range folders {
 			if slices.Contains(use.folders, folder) || slices.Contains(use.extra, folder) {
@@ -179,6 +186,12 @@ func (s *Server) detachProjectFolders(folders []string) {
 		s.mu.Lock()
 		share := s.projectShares[folder]
 		delete(s.projectShares, folder)
+		// Keep the child's saved grant. Its next open creates its own mount.
+		for path, child := range s.projectShares {
+			if child.parent == folder {
+				delete(s.projectShares, path)
+			}
+		}
 		s.mu.Unlock()
 		if share != nil {
 			share.close()

@@ -131,6 +131,8 @@ type projectTransport struct {
 func (p projectTransport) Close() error { _ = p.ReadCloser.Close(); return p.WriteCloser.Close() }
 
 type projectShare struct {
+	// Nested projects observe the parent's transport without owning it.
+	parent    string
 	cmd       *exec.Cmd
 	transport projectTransport
 	done      chan struct{}
@@ -151,6 +153,9 @@ func (p *projectShare) stop() {
 }
 
 func (p *projectShare) close() {
+	if p.parent != "" {
+		return
+	}
 	p.stop()
 	if p.done != nil {
 		<-p.done
@@ -228,6 +233,26 @@ func (s *Server) ensureProjectShare(path string) (returned error) {
 		default:
 			return nil
 		}
+	}
+	// A second mount here would run chown on the user's real subdirectory
+	// through SSHFS. Only reuse a mount after validating the child itself.
+	s.mu.Lock()
+	parent := ""
+	for root, share := range s.projectShares {
+		if share.parent == "" && len(root) < len(path) && cliWorkspaceWithin(guestPath(path), guestPath(root)) {
+			parent = root
+			break
+		}
+	}
+	s.mu.Unlock()
+	if parent != "" {
+		if err := s.ensureProjectShare(parent); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.projectShares[path] = &projectShare{parent: parent, done: s.projectShares[parent].done}
+		s.mu.Unlock()
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(s.operationContext(), 15*time.Second)
 	defer cancel()

@@ -45,6 +45,8 @@
 .workbench-main .welcome:has(.project-launcher) {
   grid-template-columns: minmax(0, 1fr);
   padding: 28px 20px 48px;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .welcome .welcome-content:has(.project-launcher) {
   width: min(384px, 100%);
@@ -71,7 +73,13 @@
   text-overflow: ellipsis;
 }
 .workbench-main .project-launcher h1 { font-size: 1.75rem; letter-spacing: -.025em; }
-.workbench-main .project-launcher p { margin-top: 6px; font-size: .93rem; color: var(--muted); }
+.workbench-main .project-launcher p {
+  margin-top: 6px;
+  font-size: .93rem;
+  color: var(--muted);
+  -webkit-user-select: text;
+  user-select: text;
+}
 .project-launcher kbd {
   margin-inline-start: auto;
   color: var(--muted);

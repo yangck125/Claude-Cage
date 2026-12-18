@@ -30,6 +30,35 @@ func saveGroupRequest(t *testing.T, s *Server, group projectGroup, code int) {
 	}
 }
 
+func TestNestedProjectUsesParentMount(t *testing.T) {
+	s, parent, _ := groupFixture(t)
+	child := filepath.Join(parent, "test")
+	if err := os.Mkdir(child, 0700); err != nil {
+		t.Fatal(err)
+	}
+	saveGroupRequest(t, s, projectGroup{Name: "Claude", Folders: []string{parent}}, 200)
+	saveGroupRequest(t, s, projectGroup{Name: "Test", Folders: []string{child}}, 200)
+	if path, err := s.connectProject(child, false); err != nil || path != child {
+		t.Fatalf("opened %q: %v", path, err)
+	}
+	owner := s.projectShares[parent]
+	if share := s.projectShares[child]; share == nil || share.parent != parent || share.done != owner.done {
+		t.Fatal("nested project did not reuse the parent transport")
+	}
+	s.detachProjectFolders([]string{child})
+	if s.projectShares[parent] != owner || s.projectShares[child] != nil {
+		t.Fatal("removing the child affected the parent mount")
+	}
+	if err := s.ensureProjectShare(child); err != nil {
+		t.Fatal(err)
+	}
+	close(owner.done)
+	s.detachProjectFolders([]string{parent})
+	if s.projectShares[child] != nil {
+		t.Fatal("child retained a disconnected mount")
+	}
+}
+
 func TestProjectGroupSaveReloadLegacyAndLaunchDirectories(t *testing.T) {
 	s, a, b := groupFixture(t)
 	s.preferences.Workspace = a // legacy selection absent from projects.json
