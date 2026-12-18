@@ -2116,25 +2116,35 @@ function App() {
   const launchReady = running && status.ready && !busy && !connectionError && !storageRecovery &&
     !status.storage_missing && !setupProgress && !status.environment_update_required && network.mode === "open";
   const startSidebarResize = (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || sidebarDrag.current) return;
     event.preventDefault();
     const rtl = document.documentElement.dir === "rtl";
-    const startWidth = event.currentTarget.previousElementSibling?.getBoundingClientRect().width || shownSidebarWidth;
-    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, rtl, latest: startWidth };
+    const sidebar = event.currentTarget.previousElementSibling;
+    const startWidth = sidebar.getBoundingClientRect().width;
+    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, rtl, latest: startWidth, sidebar };
     setSidebarResizing(true);
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* noop */ }
   };
   const moveSidebarResize = (event) => {
     const drag = sidebarDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    const width = nextSidebarWidth(drag.startWidth, event.clientX - drag.startX, drag.rtl, window.innerWidth);
-    drag.latest = width;
-    setSidebarWidth(width);
+    drag.latest = nextSidebarWidth(drag.startWidth, event.clientX - drag.startX, drag.rtl, window.innerWidth);
+    // Preview only the sidebar width. Commit the workbench layout on release.
+    if (drag.frame != null) return;
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = null;
+      drag.sidebar.style.setProperty("--sidebar-width", drag.latest + "px");
+    });
   };
   const finishSidebarResize = (event) => {
     const drag = sidebarDrag.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     sidebarDrag.current = null;
+    cancelAnimationFrame(drag.frame);
+    drag.sidebar.style.removeProperty("--sidebar-width");
+    if (event.type === "pointerup") {
+      drag.latest = nextSidebarWidth(drag.startWidth, event.clientX - drag.startX, drag.rtl, window.innerWidth);
+    }
     setSidebarResizing(false);
     try {
       if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
@@ -2280,6 +2290,7 @@ function App() {
             onPointerMove={moveSidebarResize}
             onPointerUp={finishSidebarResize}
             onPointerCancel={finishSidebarResize}
+            onLostPointerCapture={finishSidebarResize}
             onDoubleClick={resetSidebarWidth}
             onKeyDown={onSidebarResizeKeyDown}
           />
@@ -2459,6 +2470,7 @@ function App() {
                               : terminalControls.current.delete(tab.id)
                           }
                           visible={visible && windowVisible && !settingsOpen && !managementPage}
+                          sidebarResizing={sidebarResizing}
                           focused={active === tab.id}
                           onStatus={notify}
                           onAccountChanged={view => { if (view?.desktop_terminal_id && view.desktop_terminal_id !== tab.sessionId) void openSessionTerminal({id:tab.cli_session_id}); }}

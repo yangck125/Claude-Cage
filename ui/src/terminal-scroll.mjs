@@ -63,6 +63,14 @@ function reuseHistoryRows(terminal, renderer) {
   // Live lines (including the cursor) can change in place between frames.
   // Once output arrives, only the immutable history remains reusable.
   const output = terminal.onWriteParsed(() => {
+    // At the top of a full ring, new output evicts visible lines without
+    // changing ydisp. The old DOM can no longer be reused on the next scroll.
+    const buffer = core.buffer;
+    if (buffer.ydisp === 0 && buffer.ybase && buffer.lines.isFull) {
+      invalidate();
+      terminal.refresh(0, terminal.rows - 1);
+      return;
+    }
     if (previous) previous.lines.length = previous.history;
   });
   return () => {
@@ -72,6 +80,62 @@ function reuseHistoryRows(terminal, renderer) {
     bufferChange.dispose();
     options.dispose();
     output.dispose();
+  };
+}
+
+// Keep xterm's track and thumb geometry, but map the pointer directly to
+// a buffer row. This avoids accumulating pixel rounding at the endpoints.
+function enableHistoryBar(terminal, reset) {
+  const track = terminal.element.querySelector(".xterm-scrollable-element > .scrollbar.vertical");
+  const thumb = track?.querySelector(".slider");
+  if (!thumb) return;
+  let drag;
+  function update() {
+    const buffer = terminal.buffer.active;
+    const visible = buffer.type === "normal" && buffer.baseY > 0;
+    track.toggleAttribute("data-history", visible);
+    if (!visible) finish();
+  }
+  function move(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const offset = Math.max(0, Math.min(drag.travel, event.clientY - drag.origin));
+    terminal.scrollToLine(Math.round(offset / drag.travel * terminal.buffer.active.baseY));
+  }
+  function start(event) {
+    if (event.button !== 0 || drag || !track.hasAttribute("data-history")) return;
+    const rail = track.getBoundingClientRect();
+    const rect = thumb.getBoundingClientRect();
+    const travel = rail.height - rect.height;
+    if (travel <= 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    reset();
+    const inside = event.clientY >= rect.top && event.clientY <= rect.bottom;
+    const grab = inside ? event.clientY - rect.top : rect.height / 2;
+    drag = { pointerId: event.pointerId, origin: rail.top + grab, travel };
+    track.setPointerCapture(event.pointerId);
+    if (!inside) move(event);
+  }
+  function finish(event) {
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    if (track.hasPointerCapture(drag.pointerId)) track.releasePointerCapture(drag.pointerId);
+    drag = null;
+  }
+  const controller = new AbortController();
+  const options = { capture: true, signal: controller.signal };
+  track.addEventListener("pointerdown", start, options);
+  track.addEventListener("pointermove", move, options);
+  track.addEventListener("pointerup", finish, options);
+  track.addEventListener("pointercancel", finish, options);
+  track.addEventListener("lostpointercapture", finish, options);
+  const rendered = terminal.onRender(update);
+  const bufferChange = terminal.buffer.onBufferChange(update);
+  return () => {
+    finish();
+    controller.abort();
+    rendered.dispose();
+    bufferChange.dispose();
+    track.removeAttribute("data-history");
   };
 }
 
@@ -133,14 +197,19 @@ export function enableMacScroll(terminal) {
       terminal.input((prefix + (rows < 0 ? "A" : "B")).repeat(Math.abs(rows)));
     } else if (core.buffer.ybase) {
       terminal.scrollLines(rows);
+      // Discard overshoot so a tiny reverse sample at rest cannot bounce
+      // the viewport off the first or last row.
+      if (core.buffer.ydisp === 0 || core.buffer.ydisp === core.buffer.ybase) reset();
     }
   }
 
+  const disposeHistoryBar = enableHistoryBar(terminal, reset);
   const resize = terminal.onResize(reset);
   const bufferChange = terminal.buffer.onBufferChange(reset);
   terminal.element.addEventListener("wheel", wheel, { capture: true, passive: false });
   return () => {
     terminal.element.removeEventListener("wheel", wheel, true);
+    disposeHistoryBar?.();
     resize.dispose();
     bufferChange.dispose();
     restoreRenderer();

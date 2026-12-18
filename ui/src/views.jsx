@@ -320,7 +320,7 @@ function TerminalNote({ closed, children }) {
   return <div className="terminal-note">{children}</div>;
 }
 
-function OpenedTerminalView({ session, visible, focused = true, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState }) {
+function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
   const box = useRef(),
@@ -436,7 +436,13 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     const resize = () => {
       if (!visibleRef.current) return;
       try {
-        fitter.fit();
+        // FitAddon.fit clears all rendered rows before the next paint. Keep
+        // the current frame until xterm replaces it at the new dimensions.
+        const size = fitter.proposeDimensions();
+        if (size && Number.isFinite(size.cols) && Number.isFinite(size.rows) &&
+            (terminal.cols !== size.cols || terminal.rows !== size.rows)) {
+          terminal.resize(size.cols, size.rows);
+        }
         if (hostInput.current) {
           lastSize = null;
           return;
@@ -706,8 +712,6 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       }
       return isMac ? false : true;
     });
-    const observer = new ResizeObserver(resize);
-    observer.observe(box.current);
     ws.setVisible(visibleRef.current);
     return () => {
       disposed = true;
@@ -724,7 +728,6 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       host.removeEventListener("dragover", onDragOver);
       host.removeEventListener("drop", onDrop);
       onControls?.(null);
-      observer.disconnect();
       ws.close();
       socket.current = null;
       resizeTerminal.current = null;
@@ -733,6 +736,14 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       instance.current = null;
     };
   }, [session.id, session.cli_session_id]);
+  // During a sidebar drag the pane clips the existing grid. Re-observing
+  // delivers its final size once, including for each visible split pane.
+  useEffect(() => {
+    if (sidebarResizing || !visible) return;
+    const observer = new ResizeObserver(() => resizeTerminal.current?.());
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, [sidebarResizing, visible]);
   useEffect(() => {
     socket.current?.setVisible(visible);
     if (visible) {
