@@ -191,17 +191,30 @@ export function WorkbenchPending() {
   return <span hidden className="workbench-pending" />;
 }
 
-function HostPicker({ ready, anchor, onClose, children }) {
+function HostPicker({ ready, anchor, onClose, actions, refresh, children }) {
   const tr = useTranslation();
   if (ready) {
     return <Modal title="SSH 主机" anchor={anchor} onClose={onClose}>
-      <div className="ssh-switcher">{children}</div>
+      <div className="ssh-switcher">
+        {children}
+        <div className="ssh-list-heading">{actions}{refresh}</div>
+      </div>
     </Modal>;
   }
-  return <main className="ssh-start" aria-label={tr("SSH 主机")}>
-    <div className="startup-language-slot"><LanguageSettings compact /></div>
-    <div className="ssh-switcher">
-      {children}
+  return <main className="ssh-welcome" aria-label={tr("选择工作环境")}>
+    <div className="ssh-welcome-window">
+      <section className="ssh-welcome-start">
+        <div className="ssh-welcome-actions">
+          <img src={logo} alt="" />
+          <h1>Cage</h1>
+          {actions}
+        </div>
+        <LanguageSettings compact />
+      </section>
+      <section className="ssh-switcher">
+        <header className="ssh-list-heading"><h2>{tr("已保存的主机")}</h2>{refresh}</header>
+        {children}
+      </section>
     </div>
   </main>;
 }
@@ -578,23 +591,26 @@ function Environment({ context, refresh, children }) {
     </button>
   );
   const modalOpen = Boolean(menuHost || form || importSSH || remove || stop || decision);
+  const offerLocal = !context.client_only && (!local || localLost);
+  const refreshButton = (
+    <button className="icon-button" aria-label={tr("刷新")} title={tr("刷新")}
+      disabled={Boolean(busy) || verifying} onClick={() => act("refresh-hosts", refreshHosts)}>
+      <RefreshCw size={15} className={busy === "refresh-hosts" ? "spin" : undefined} />
+    </button>
+  );
   const hostActions = (
-    <div className="ssh-list-heading">
-      {!ready && <h1>{tr("选择工作环境")}</h1>}
-      <button className="icon-button" aria-label={tr("导入本机 SSH 配置")} title={tr("导入本机 SSH 配置")}
-        disabled={Boolean(busy) || verifying} onClick={() => setImportSSH(true)}>
-        <FolderInput size={16} />
-      </button>
-      <button className="icon-button" aria-label={tr("刷新")} title={tr("刷新")}
-        disabled={Boolean(busy) || verifying} onClick={() => act("refresh-hosts", refreshHosts)}>
-        <RefreshCw size={15} className={busy === "refresh-hosts" ? "spin" : undefined} />
-      </button>
-      <button className={ready ? "ssh-add-host" : "icon-button"}
+    <>
+      {!ready && offerLocal && localButton("进入本机工作台")}
+      <button className="ssh-add-host"
         aria-label={tr("添加远程主机")} title={tr("添加远程主机")}
         disabled={Boolean(busy) || verifying} onClick={() => setForm({ host: null })}>
-        <Plus size={17} />{ready && tr("添加远程主机")}
+        <Plus size={17} />{tr("添加远程主机")}
       </button>
-    </div>
+      <button className={ready ? "icon-button" : "ssh-import"} aria-label={tr("导入本机 SSH 配置")} title={tr("导入本机 SSH 配置")}
+        disabled={Boolean(busy) || verifying} onClick={() => setImportSSH(true)}>
+        <FolderInput size={16} />{!ready && tr("导入本机 SSH 配置")}
+      </button>
+    </>
   );
   const decisionBusy = busy === "commit" || busy === "cancel";
   const cancelDecision = () => act("cancel", () => cancel(decision.pending));
@@ -714,9 +730,9 @@ function Environment({ context, refresh, children }) {
             </section>
           </main>
         ) : showHosts && (
-          <HostPicker ready={ready} anchor={pickerAnchor.current} onClose={busy || verifying ? undefined : closeSidebar}>
+          <HostPicker ready={ready} anchor={pickerAnchor.current} actions={hostActions} refresh={refreshButton}
+            onClose={busy || verifying ? undefined : closeSidebar}>
             <div className="ssh-sidebar-body">
-              {!ready && hostActions}
               {hosts.map((item) => {
                 const isSelected = selected === item.id;
                 const isConnected = context.host_id === item.id && active;
@@ -734,6 +750,7 @@ function Environment({ context, refresh, children }) {
                           <small>{connecting ? connectingLabel : item.user + "@" + item.host + ":" + item.port}</small>
                         </span>
                         {connecting && <LoaderCircle className="spin" size={15} />}
+                        {!ready && !connecting && !prompt && <ChevronRight className="ssh-connect-hint" size={16} />}
                         {isConnected && <Check size={15} aria-label={tr("已连接")} />}
                       </button>
                       <button className="icon-button ssh-more" aria-label={tr("所选主机操作") + " · " + item.name}
@@ -765,13 +782,9 @@ function Environment({ context, refresh, children }) {
               {!hosts.length && !ready && (
                 <div className="ssh-empty">
                   <p>{tr("还没有远程主机")}</p>
-                  <button onClick={() => setForm({ host: null })}>
-                    <Plus size={14} />
-                    {tr("添加主机")}
-                  </button>
                 </div>
               )}
-              {!context.client_only && (!local || localLost) && (
+              {ready && offerLocal && (
                 <div className="ssh-local-action">
                   {localButton("进入本机工作台")}
                   <ChevronRight size={15} />
@@ -830,7 +843,6 @@ function Environment({ context, refresh, children }) {
                   </button>
                 </>
               )}
-              {ready && hostActions}
             </div>
           </HostPicker>
         )}
