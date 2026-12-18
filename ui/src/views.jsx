@@ -20,6 +20,7 @@ import { runtimeSocketURL } from "./client-context.mjs";
 import { readClipboardContent, transferFiles, hasFiles, imagePayload, prepareClipboardPaste, sendImage } from "./image-transfer";
 import { terminalClipboardText } from "./terminal-clipboard.mjs";
 import { openTerminalStream } from "./terminal-stream.mjs";
+import { enablePixelScroll } from "./terminal-scroll.mjs";
 import { claudeTitle } from "./shell-sessions.mjs";
 import { sendFiles, shellFilePaths } from "./file-transfer";
 import { installRemoteInput } from "./remote-input";
@@ -381,6 +382,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
     terminal.loadAddon(fitter);
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
+    const disposeScroll = isMac ? enablePixelScroll(terminal) : undefined;
     let currentTitle, reportedTitle;
     const titleListener = terminal.onTitleChange(title => {
       const name = claudeTitle(title);
@@ -713,6 +715,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
       ws.close();
       socket.current = null;
       resizeTerminal.current = null;
+      disposeScroll?.();
       terminal.dispose();
       instance.current = null;
     };

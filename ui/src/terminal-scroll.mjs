@@ -1,0 +1,85 @@
+// xterm 6 keeps a pixel scroll position but renders only the nearest whole
+// line. Apply the remainder after xterm paints, using its existing frame queue
+// so text, selection and cursor move together even during trackpad momentum.
+export function enablePixelScroll(terminal) {
+  const core = terminal._core;
+  const viewport = core?._viewport?._scrollableElement;
+  const render = core?._renderService;
+  const renderer = render?._renderer?.value;
+  const screen = core?.screenElement;
+  // Only the pinned DOM renderer exposes the cell and row metrics we need.
+  if (!screen || !viewport?.onScroll || !renderer?._rowFactory?.createRow || !renderer._rowContainer) return;
+
+  const edge = document.createElement("div");
+  edge.style.position = "absolute";
+  edge.style.overflow = "hidden";
+  const container = screen.parentElement;
+  const overflow = container.style.overflow;
+  container.style.overflow = "clip";
+  // Adjust the history viewport only. Mouse-reporting programs keep their
+  // own wheel events and xterm's normal input sensitivity.
+  viewport.updateOptions({ mouseWheelScrollSensitivity: 1.25 });
+
+  let queued = false;
+  let disposed = false;
+  let edgeLine;
+  function clear() {
+    screen.style.transform = "";
+    edge.remove();
+    edgeLine = undefined;
+  }
+
+  function paint() {
+    queued = false;
+    if (disposed) return;
+    const buffer = core.buffer;
+    const { height, width } = render.dimensions.css.cell;
+    const offset = buffer.ydisp * height - viewport.getScrollPosition().scrollTop;
+    if (!height || Math.abs(offset) < 0.01 || Math.abs(offset) > height / 2 + 0.01 ||
+        terminal.buffer.active.type !== "normal") {
+      clear();
+      return;
+    }
+
+    // Fill the exposed strip with one extra line, preserving ANSI colors,
+    // wide characters and font metrics without touching the terminal buffer.
+    const index = offset > 0 ? buffer.ydisp - 1 : buffer.ydisp + terminal.rows;
+    const line = buffer.lines.get(index);
+    if (!line) return clear();
+    edge.style.top = (offset > 0 ? -height : terminal.rows * height) + "px";
+    if (line !== edgeLine) {
+      edge.style.height = edge.style.lineHeight = height + "px";
+      edge.style.width = screen.style.width;
+      edge.replaceChildren(...renderer._rowFactory.createRow(
+        line, index, false, undefined, undefined, 0, false, width, renderer._widthCache, -1, -1,
+      ));
+      if (!edge.isConnected) renderer._rowContainer.appendChild(edge);
+      edgeLine = line;
+    }
+    screen.style.transform = "translate3d(0," + offset + "px,0)";
+  }
+
+  function schedulePaint() {
+    if (queued) return;
+    queued = true;
+    render.addRefreshCallback(paint);
+  }
+  const scroll = viewport.onScroll(schedulePaint);
+  // A progress line can change in place while it is partially visible.
+  const output = terminal.onWriteParsed(() => {
+    if (!edgeLine) return;
+    edgeLine = undefined;
+    schedulePaint();
+  });
+  const resize = terminal.onResize(clear);
+  const bufferChange = terminal.buffer.onBufferChange(clear);
+  return () => {
+    disposed = true;
+    scroll.dispose();
+    output.dispose();
+    resize.dispose();
+    bufferChange.dispose();
+    clear();
+    container.style.overflow = overflow;
+  };
+}
