@@ -98,6 +98,23 @@ export function enablePixelScroll(terminal) {
   // own wheel events and xterm's normal input sensitivity.
   viewport.updateOptions({ mouseWheelScrollSensitivity: 1.25 });
 
+  // WebKit already sends acceleration and momentum in CSS pixels. xterm's
+  // legacy wheelDelta path rounds each sample away from zero, so the same
+  // gesture moves farther when split across more events. Keep the fraction
+  // in the viewport and let xterm coalesce rendering at the next refresh.
+  function scrollPixels(event) {
+    if (event.defaultPrevented || event.deltaMode !== WheelEvent.DOM_DELTA_PIXEL || !event.deltaY ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+        !core.buffer.ybase || terminal.buffer.active.type !== "normal" || terminal.modes.mouseTrackingMode !== "none") return;
+    const { scrollTop } = viewport.getScrollPosition();
+    const limit = core.buffer.ybase * render.dimensions.css.cell.height;
+    const next = Math.max(0, Math.min(limit, scrollTop + event.deltaY * 1.5));
+    if (event.cancelable) event.preventDefault();
+    event.stopPropagation();
+    if (next !== scrollTop) viewport.setScrollPosition({ scrollTop: next });
+  }
+  terminal.element.addEventListener("wheel", scrollPixels, { capture: true, passive: false });
+
   let queued = false;
   let disposed = false;
   let edgeLine;
@@ -153,6 +170,7 @@ export function enablePixelScroll(terminal) {
   const bufferChange = terminal.buffer.onBufferChange(clear);
   return () => {
     disposed = true;
+    terminal.element.removeEventListener("wheel", scrollPixels, true);
     restoreRenderer();
     scroll.dispose();
     output.dispose();
