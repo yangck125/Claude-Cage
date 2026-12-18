@@ -307,6 +307,19 @@ export function TerminalView(props) {
   return <OpenedTerminalView {...props} />;
 }
 
+// Switching back to a parked terminal briefly reopens its stream. Only
+// mount the reconnect controls if the same visible pane keeps waiting.
+function TerminalNote({ closed, children }) {
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (closed) return;
+    const timer = setTimeout(() => setWaiting(true), 400);
+    return () => clearTimeout(timer);
+  }, [closed]);
+  if (!closed && !waiting) return null;
+  return <div className="terminal-note">{children}</div>;
+}
+
 function OpenedTerminalView({ session, visible, focused = true, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
@@ -748,8 +761,8 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
           <button onClick={() => revealStartup.current?.()}>{tr("显示启动过程")}</button>
         </div>
       )}
-      {(!connected || (!screenReady && !preparing)) && (
-        <div className="terminal-note">
+      {visible && (!connected || (!screenReady && !preparing)) && (
+        <TerminalNote key={session.id} closed={session.closed}>
           {session.closed
             ? session.login_notice || tr("终端会话已结束。可点击项目右侧的终端图标新建终端。")
             : tr("正在连接终端…")}
@@ -759,7 +772,7 @@ function OpenedTerminalView({ session, visible, focused = true, onStatus, onCont
               {tr("重新连接")}
             </button>
           )}
-        </div>
+        </TerminalNote>
       )}
     </div>
   );
