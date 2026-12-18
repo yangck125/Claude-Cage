@@ -454,7 +454,8 @@ func (s *Server) checkProjectReadable(ctx context.Context, workspace string) err
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, projectReadTimeout+2*time.Second)
 	defer cancel()
-	if _, err := s.guest(ctx, projectReadCommand(guestPath(mount), guestPath(workspace), projectReadTimeout)); err != nil {
+	// Reuse the control connection, but perform a fresh lookup for every launch.
+	if _, err := s.guestQuick(ctx, projectReadCommand(guestPath(mount), guestPath(workspace), projectReadTimeout)); err != nil {
 		return errProjectUnreadable
 	}
 	return nil

@@ -264,6 +264,17 @@
   border-radius: 9px 9px 0 0;
 }
 .strip-item:hover { color: var(--strong); background: var(--wash); }
+.strip-opening {
+  padding: 0 29px 0 13px;
+  gap: 7px;
+  font-size: .893rem;
+  font-weight: 500;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .strip-opening svg { animation: strip-opening-spin .9s linear infinite; }
+}
+@keyframes strip-opening-spin { to { transform: rotate(360deg); } }
 .strip-item:has([aria-selected="true"]) { color: var(--strong); background: transparent; }
 .strip-sheet {
   position: absolute;

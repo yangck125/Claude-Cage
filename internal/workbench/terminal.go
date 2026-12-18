@@ -21,7 +21,7 @@ func (s *Server) newTerminal(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	session, err := s.createTerminal(input)
+	session, err := s.createTerminalContext(r.Context(), input)
 	switch {
 	case errors.Is(err, errTerminalsClosed):
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)

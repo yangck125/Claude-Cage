@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Archive, Plus, SquareTerminal, X } from "lucide-react";
+import { Archive, LoaderCircle, Plus, SquareTerminal, X } from "lucide-react";
 import { moveItem, tabName } from "./workspace-state.mjs";
 import { useTranslation } from "./interface-language.mjs";
 import { shortcut } from "./platform.mjs";
@@ -20,7 +20,7 @@ function stripPosition(start, x, scroll) {
   return { index, offset: position * direction };
 }
 
-export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, onCreate, onReorder, menu }) {
+export function TerminalStrip({ tabs, active, saved, busy, opening = 0, onSelect, onClose, onCreate, onReorder, menu }) {
   const tr = useTranslation();
   const list = useRef(null);
   const pointer = useRef(null);
@@ -28,6 +28,9 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
   const [drag, setDrag] = useState(null);
   const landTabs = useReorderLanding(drag, "X");
   const previousTab = useRef(null);
+  useLayoutEffect(() => {
+    if (opening) list.current.lastElementChild?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [opening]);
   useLayoutEffect(() => {
     const selected = list.current.querySelector('[aria-selected="true"]')?.parentElement;
     const previous = previousTab.current;
@@ -52,7 +55,7 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
     if (!event.isPrimary || event.button !== 0 || busy) return;
     suppressClick.current = false;
     const rail = list.current;
-    const peers = [...rail.children].filter(node => Boolean(saved[node.dataset.id]?.pinned) === Boolean(saved[id]?.pinned));
+    const peers = [...rail.children].filter(node => node.dataset.id && Boolean(saved[node.dataset.id]?.pinned) === Boolean(saved[id]?.pinned));
     if (peers.length < 2) return;
     const source = peers.findIndex(node => node.dataset.id === id);
     if (source < 0) return;
@@ -185,6 +188,12 @@ export function TerminalStrip({ tabs, active, saved, busy, onSelect, onClose, on
           </button>
         </div>;
       })}
+      {Array.from({ length: opening }, (_, index) => (
+        <div key={index} className="strip-item strip-opening" aria-busy="true">
+          <LoaderCircle size={14} aria-hidden="true" />
+          <span>Terminal</span>
+        </div>
+      ))}
     </div>
     <button className="icon-button" aria-label={tr("新建终端")} title={tr("新建终端") + " " + shortcut("⌘⇧↵")}
       data-terminal-location="strip" aria-haspopup="menu" disabled={busy} onClick={onCreate}><Plus size={16} /></button>

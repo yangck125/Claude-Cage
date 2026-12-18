@@ -308,7 +308,17 @@ func (m *terminalManager) close() {
 }
 
 func (s *Server) createTerminal(input terminalRequest) (*terminalSession, error) {
-	if !s.op.TryLock() {
+	ctx := input.requestContext
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return s.createTerminalContext(ctx, input)
+}
+
+func (s *Server) createTerminalContext(ctx context.Context, input terminalRequest) (*terminalSession, error) {
+	// Like opening a project, let the periodic network check finish before
+	// trying to create the PTY. A cancelled request must not open a shell.
+	if !s.lockProjectOperation(ctx) {
 		return nil, errTerminalBusy
 	}
 	defer s.op.Unlock()

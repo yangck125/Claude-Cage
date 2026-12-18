@@ -166,6 +166,8 @@ function App() {
   // The running instance the open plugin desktop application reported: { key, id }.
   const [pluginDesktopInstance, setPluginDesktopInstance] = useState(null);
   const [terminalChoice, setTerminalChoice] = useState(null);
+  const [openingShells, setOpeningShells] = useState([]);
+  const shellQueue = useRef(null);
   const [openingSession, setOpeningSession] = useState("");
   const [sessionAccount, setSessionAccount] = useState(null);
   const [sessionOpenError, setSessionOpenError] = useState(null);
@@ -863,11 +865,33 @@ function App() {
   };
   const createTerminal = async (path, kind, accountId, autoHandoff, split) => {
     setTerminalChoice(null);
-    const result = await api("/terminals", {
+    const open = () => api("/terminals", {
       workspace: path, kind,
       ...(accountId && { claude_account_id: accountId }),
       ...(autoHandoff !== undefined && { auto_handoff: autoHandoff }),
     });
+    let result;
+    if (kind === "shell") {
+      // The controller starts one PTY at a time. Show the request immediately
+      // without adding a provisional session to the persisted layout.
+      const request = { path, scope: layoutScope, split };
+      setOpeningShells(list => [...list, request]);
+      const previous = shellQueue.current;
+      const pending = async () => {
+        if (previous?.scope === layoutScope) await previous.done;
+        if (layoutScopeRef.current === layoutScope) return open();
+      };
+      const task = pending();
+      shellQueue.current = { scope: layoutScope, done: task.catch(() => {}) };
+      try {
+        result = await task;
+      } finally {
+        setOpeningShells(list => list.filter(item => item !== request));
+      }
+      if (!result) return;
+    } else {
+      result = await open();
+    }
     showTerminal(result, split);
     sessionsChanged();
     if (kind === "claude" && result.claude_account_id &&
@@ -2326,6 +2350,7 @@ function App() {
         <div className="workbench-main">
           {terminal && !showHome && !managementPage && !split && !visibleTerminalTree && (
             <TerminalStrip tabs={switchTabs} active={active} saved={labels} busy={busy} onReorder={reorder}
+              opening={openingShells.filter(item => item.scope === layoutScope && item.path === current.workspace && !item.split).length}
               onSelect={select} onClose={closeTab} onCreate={newTerminalHere} menu={terminalMenuAt("strip")} />
           )}
           {!managementPage && showHome && (sidebarCollapsed || busy) && (
