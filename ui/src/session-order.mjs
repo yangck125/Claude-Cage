@@ -34,16 +34,33 @@ export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline,
   const live = tabs.filter(tab => !tab.closed || !sessionsByID.has(tab.cli_session_id));
   const liveBySession = new Map();
   for (const tab of live) if (!liveBySession.has(tab.cli_session_id)) liveBySession.set(tab.cli_session_id, tab);
-  const shells = live.filter(tab => tab.terminalKind === "shell" && !tab.closed && !tab.cli_session_id);
   const linked = new Map();
-  const unlinked = sessions.filter(session => {
+  const unlinked = [...sessionsByID.values()].filter(session => {
     const shellID = shellLinks?.get(session.id);
     if (!shellID || liveBySession.has(session.id)) return true;
     linked.set(shellID, session);
     return false;
   });
+  // An ordinary shell and its running transcript have different IDs. When
+  // history is truncated, keep the actionable terminal instead of asking the
+  // user to choose among unrelated shells. Never infer ownership from order.
+  const unmatchedShells = new Map();
+  for (const tab of live) {
+    if (tab.terminalKind !== "shell" || !tab.claudeActive || tab.closed || tab.cli_session_id || linked.has(tab.id)) continue;
+    unmatchedShells.set(tab.workspace, (unmatchedShells.get(tab.workspace) || 0) + 1);
+  }
+  // If there are more transcripts than local Claude shells, some must be
+  // external. Keep them visible until an unambiguous link is available.
+  const unresolved = session => session.running && !session.paused && !session.claude_desktop && !liveBySession.has(session.id);
+  const unmatchedSessions = new Map();
+  for (const session of unlinked) {
+    if (!unresolved(session)) continue;
+    unmatchedSessions.set(session.workspace, (unmatchedSessions.get(session.workspace) || 0) + 1);
+  }
+  const standalone = unlinked.filter(session => !unresolved(session) ||
+    unmatchedSessions.get(session.workspace) > (unmatchedShells.get(session.workspace) || 0));
   const rows = [
-    ...unlinked.map(session => liveBySession.get(session.id) || ({
+    ...standalone.map(session => liveBySession.get(session.id) || ({
       id: `session:${session.id}`, kind: "terminal", workspace: session.workspace,
       title: session.title, cli_session_id: session.id, historySession: session,
       claudeAccountNumber: session.claudeAccountNumber,
@@ -52,10 +69,8 @@ export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline,
   ].map(tab => {
     const linkedSession = tab.claudeActive === false ? undefined : linked.get(tab.id);
     const session = sessionsByID.get(tab.cli_session_id) || linkedSession;
-    const candidates = tab.historySession && session?.running && !session.paused && !session.claude_desktop
-      ? shells.filter(shell => shell.workspace === session.workspace) : [];
     return { ...tab, claudeAccountNumber: session?.account_id ? session.claudeAccountNumber : tab.claudeAccountNumber,
-      linkedSession, candidates,
+      linkedSession,
       sessionActive: Boolean(session?.active),
       sessionPaused: Boolean(session?.paused),
       sessionRunningElsewhere: Boolean(tab.historySession && session?.running && !session.paused),

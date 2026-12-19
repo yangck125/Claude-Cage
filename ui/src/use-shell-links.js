@@ -15,6 +15,11 @@ export function useShellLinks(tabs, sessions, connection, claudeTitles) {
   // Publish a separate row only after the initial prompt checks settle.
   const checked = resolved?.connection === connection ? resolved?.checked : undefined;
   const checking = new Set(candidates.filter(session => !checked?.has(session.id)).map(session => session.id));
+  // Replay unseen shells during discovery so a generated OSC name survives
+  // even when the initial prompt has scrolled out of the history buffer.
+  const restoreTitles = new Set(available.filter(shell => shell.title === undefined &&
+    candidates.some(session => session.workspace === shell.workspace && checking.has(session.id)))
+    .map(shell => shell.id));
   useEffect(() => {
     if (resolved && (resolved.connection !== connection || resolved.links.size !== links.size)) {
       setResolved({ connection, links, checked });
@@ -31,5 +36,5 @@ export function useShellLinks(tabs, sessions, connection, claudeTitles) {
       });
     });
   }, [lookup, connection]);
-  return { links, checking };
+  return { links, checking, restoreTitles };
 }

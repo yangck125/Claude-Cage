@@ -55,7 +55,52 @@ test("Claude activity follows a stable title and ignores spinner frames and repl
   tracker.flush();
   assert.equal(states.at(-1).title, "");
   tracker.dispose();
-  assert.equal(states.at(-1), undefined);
+  assert.equal(states.at(-1).title, "");
+});
+
+test("switching between two shells keeps their Claude names through view replacement", () => {
+  const states = new Map();
+  function shell(id) {
+    let emit;
+    const tracker = trackClaude({
+      onTitleChange(fn) { emit = fn; return { dispose() {} }; },
+      parser: { registerOscHandler() { return { dispose() {} }; } },
+    }, state => states.set(id, state));
+    return { title(value) { emit(value); tracker.flush(); }, dispose: tracker.dispose };
+  }
+  const first = shell("a"), second = shell("b");
+  first.title("◐ commands 插件使用");
+  first.title("commands 插件使用");
+  first.dispose();
+  second.title("◒ Rust重写项目性能优化");
+  assert.equal(states.get("a").title, "commands 插件使用");
+  assert.equal(states.get("b").activity, "working");
+  const restored = shell("a");
+  restored.title("✳\ufe0e commands 插件使用");
+  assert.equal(states.get("a").title, "commands 插件使用");
+  restored.title("zsh");
+  assert.equal(states.get("a").title, "");
+  assert.equal(states.get("b").title, "Rust重写项目性能优化");
+});
+
+test("unmatched running transcripts don't create a shell chooser beside existing Claude terminals", () => {
+  const shells = ["a", "b"].map(id => ({ id, terminalKind: "shell", workspace: "/Claude", claudeActive: true }));
+  const session = { id: "second", title: "能不能rust重写这个模块", workspace: "/Claude", running: true };
+  const links = new Map([["first", "a"]]);
+  const history = [{ ...session, id: "first" }, session];
+  const rows = projectSessionRows(shells, history, {}, [], new Map(), links);
+  assert.deepEqual(keys(rows), ["a", "b"]);
+  assert.equal(rows[1].linkedSession, undefined);
+  assert.equal(rows[1].cli_session_id, undefined);
+  const other = [{ ...session, workspace: "/other" }, { ...session, id: "paused", paused: true },
+    { ...session, id: "desktop", claude_desktop: true }];
+  assert.equal(projectSessionRows(shells, other, {}, [], new Map()).length, 5);
+  const external = { ...session, id: "outside" };
+  const mixed = projectSessionRows(shells, [...history, external], {}, [], new Map(), links);
+  assert.ok(mixed.some(row => row.historySession === external));
+  const resolved = projectSessionRows(shells, [...history, external], {}, [], new Map(), new Map([...links, ["second", "b"]]));
+  assert.deepEqual(keys(resolved), ["session:outside", "a", "b"]);
+  assert.equal(projectSessionRows([{ ...shells[0], claudeActive: false }], [session], {}, [], new Map()).length, 2);
 });
 
 test("only unseen finishes have a dot and watching, restarting or exiting clears it", () => {
@@ -199,9 +244,9 @@ test("the first live match and manual rank win without losing orphaned terminals
   ];
   const rows = projectSessionRows(tabs, history, { orphan: { pinned: true } },
     ["session:known", "session:other", "session:known"], new Map());
-  assert.deepEqual(rows.map(row => row.id), ["first", "first", "session:other", "orphan", "unattached"]);
-  assert.ok(rows.slice(0, 2).every(row => row.sessionActive && !row.sessionPinned));
-  assert.equal(rows[3].sessionPinned, true);
+  assert.deepEqual(rows.map(row => row.id), ["first", "session:other", "orphan", "unattached"]);
+  assert.ok(rows[0].sessionActive && !rows[0].sessionPinned);
+  assert.equal(rows[2].sessionPinned, true);
 });
 test("manual ranking and session lookups use bounded indexed reads", () => {
   const count = 512;

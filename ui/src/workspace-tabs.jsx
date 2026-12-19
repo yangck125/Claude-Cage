@@ -135,7 +135,7 @@ export function WorkspaceTabs({
       .includes(query.toLowerCase()),
   );
   const firstFocusable = tabs.findIndex(tab => tab.historySession
-    ? !busy && openingSession !== tab.cli_session_id && (!tab.sessionRunningElsewhere || tab.candidates?.length)
+    ? !busy && openingSession !== tab.cli_session_id && !tab.sessionRunningElsewhere
     : ready || tab.kind === "terminal");
   const landRows = useReorderLanding(drag, "Y");
   const finishDrag = (commit, event) => {
@@ -275,14 +275,14 @@ export function WorkspaceTabs({
       ),
     });
   };
-  const showMenu = (tab, event, chooseShell = false) => {
+  const showMenu = (tab, event) => {
     event.preventDefault();
     trigger.current = event.currentTarget;
     const rect = event.currentTarget.getBoundingClientRect();
     setMenu({
-      tab, chooseShell,
+      tab,
       left: Math.max(8, Math.min(rect.left, window.innerWidth - 224)),
-      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - (chooseShell ? 336 : 172))),
+      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 172)),
     });
   };
   useEffect(() => {
@@ -321,11 +321,6 @@ export function WorkspaceTabs({
     <div className="menu workspace-tab-menu sidebar-action-menu" style={{ top: menu.top, left: menu.left }}
       role="menu" aria-label={tr("{0} 的操作", tabName(menuTab, saved, undefined, tr))}
       onClick={() => setMenu(null)}>
-      {menu.chooseShell ? menuTab.candidates?.map(shell => (
-        <button key={shell.id} role="menuitem" onClick={() => onSelect(shell.id)}>
-          <TerminalSquare size={15} /><span>{tabName(shell, saved, undefined, tr)}</span>
-        </button>
-      )) : <>
         {menuTab.historySession && !menuTab.sessionRunningElsewhere && onSessionAccount && menuTab.historySession.account_id && (
           <TerminalAction label={tr("用其他账号继续")} icon={UsersRound} disabled={busy || openingSession === menuTab.cli_session_id} onClick={() => onSessionAccount(menuTab.historySession)} />
         )}
@@ -333,7 +328,6 @@ export function WorkspaceTabs({
           icon={saved[menuTab.id]?.pinned ? PinOff : Pin} disabled={busy} onClick={() => onPin(menuTab.id)} />
         <TerminalAction label={tr("重命名")} icon={Pencil} disabled={busy} onClick={() => onRename(menuTab)} />
         <TerminalAction label={menuTab.cli_session_id && !menuTab.closed ? tr("归档") : tr("关闭终端")} icon={menuTab.cli_session_id && !menuTab.closed ? Archive : X} disabled={busy} onClick={() => onClose(menuTab, trigger.current)} />
-      </>}
     </div>
   ) : menu && (
     <div className="menu workspace-tab-menu"
@@ -395,8 +389,7 @@ export function WorkspaceTabs({
         {tabs.map((tab, index) => {
           const title = tabName(tab, saved, undefined, tr);
           const opening = Boolean(openingSession) && openingSession === tab.cli_session_id;
-          const chooseShell = Boolean(tab.candidates?.length);
-          const runningElsewhere = tab.sessionRunningElsewhere && !chooseShell;
+          const runningElsewhere = tab.sessionRunningElsewhere;
           const runningNotice = tr(tab.sessionClaudeDesktop
             ? "Claude Desktop 占用中，请先在 Claude Desktop 中退出此会话再接续"
             : "其他窗口占用中，退出原会话后可接续");
@@ -443,7 +436,6 @@ export function WorkspaceTabs({
                 aria-describedby={openError ? errorID : undefined}
                 aria-description={tab.sessionPaused ? tr("已暂停") : runningElsewhere ? runningNotice : activityLabel || undefined}
                 aria-label={[title, tab.claudeLabel].filter(Boolean).join(" · ")}
-                aria-haspopup={chooseShell ? "menu" : undefined}
                 aria-selected={tab.historySession ? undefined : tab.id === active}
                 aria-keyshortcuts={[
                   !horizontal && !vertical && "F2",
@@ -457,7 +449,7 @@ export function WorkspaceTabs({
                 }
                 disabled={tab.historySession ? busy || opening || runningElsewhere : !ready && tab.kind !== "terminal"}
                 title={runningElsewhere ? `${title}\n${runningNotice}` : tab.url ? `${title}\n${tab.url}` : [title, tab.claudeAccountNumber && tr("账号 {0}", tab.claudeAccountNumber), tab.claudeLabel].filter(Boolean).join(" · ")}
-                onClick={event => chooseShell ? showMenu(tab, event, true) : onSelect(tab.id)}
+                onClick={() => onSelect(tab.id)}
                 onContextMenu={(event) => showMenu(tab, event)}
                 onKeyDown={(event) => {
                   if (onSidebarReorder && event.altKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
@@ -536,7 +528,7 @@ export function WorkspaceTabs({
                 </button>
               ) : (
                 <button className="icon-button sidebar-more" aria-label={tr("{0} 的操作", title)}
-                  aria-haspopup="menu" aria-expanded={menuTab?.id === tab.id && !menu.chooseShell}
+                  aria-haspopup="menu" aria-expanded={menuTab?.id === tab.id}
                   onClick={event => showMenu(tab, event)}><MoreHorizontal size={15} /></button>
               )}
             </div>

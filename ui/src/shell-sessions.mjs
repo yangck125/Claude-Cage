@@ -4,7 +4,7 @@ import { runtimeSocketURL } from "./client-context.mjs";
 // Other programs may also set titles, including the shell's current directory.
 export function claudeTitle(title) {
   if (title === "Claude Code") return title;
-  return /^[✳◐◑◒◓]\ufe0f?\s+(.+)$/u.exec(title)?.[1].trim() || "";
+  return /^[✳◐◑◒◓][\ufe0e\ufe0f]?\s+(.+)$/u.exec(title)?.[1].trim() || "";
 }
 
 // Let xterm frame the OSCs, including split UTF-8 characters. Publish only
@@ -12,7 +12,8 @@ export function claudeTitle(title) {
 export function trackClaude(terminal, publish) {
   let title, activity, report, lastTitle, lastActivity;
   const titles = terminal.onTitleChange(value => {
-    const name = claudeTitle(value);
+    // A title update can drop the spinner without changing the session.
+    const name = value && value === title ? title : claudeTitle(value);
     if (!name && value && !title) return;
     title = name;
     if (!name) report = undefined;
@@ -41,10 +42,10 @@ export function trackClaude(terminal, publish) {
       lastActivity = current;
       publish({ title, activity: current });
     },
+    // Replacing a view doesn't end the PTY or its Claude session.
     dispose() {
       titles.dispose();
       reports.dispose();
-      if (lastTitle !== undefined) publish(undefined);
     },
   };
 }
@@ -159,7 +160,7 @@ export async function matchShells({ shells, sessions }, signal, read = readMatch
 }
 
 // The session list can arrive before the shell has drawn its first prompt.
-// Retry briefly, then let external sessions appear as independent rows.
+// Each new terminal can draw its first prompt at a different time.
 export function watchShellMatches(catalog, publish, read = readMatches) {
   const controller = new AbortController();
   const delays = [350, 1500];
@@ -168,7 +169,8 @@ export function watchShellMatches(catalog, publish, read = readMatches) {
   async function check(attempt) {
     const matches = await matchShells(catalog, controller.signal, read);
     if (controller.signal.aborted) return;
-    if (!matches.size && attempt < delays.length && Date.now() - started < 2000) {
+    if (matches.size < Math.min(catalog.shells.length, catalog.sessions.length) &&
+        attempt < delays.length && Date.now() - started < 2000) {
       timer = setTimeout(() => check(attempt + 1), delays[attempt]);
       return;
     }

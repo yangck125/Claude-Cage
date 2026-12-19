@@ -395,8 +395,18 @@ function App() {
   const running = Boolean(status?.vm_running);
   const currentClient = getClientContext();
   const [claudeStates, setClaudeStates] = useState({});
+  useEffect(() => {
+    const live = new Set(tabs.filter(tab => tab.kind === "terminal" && !tab.closed).map(tab => tab.sessionId));
+    setClaudeStates(previous => {
+      const stale = Object.keys(previous).filter(id => !live.has(id));
+      if (!stale.length) return previous;
+      const next = { ...previous };
+      for (const id of stale) delete next[id];
+      return next;
+    });
+  }, [tabs]);
   const claudeTitles = Object.fromEntries(Object.entries(claudeStates).map(([id, state]) => [id, state.title]));
-  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
+  const { links: shellLinks, checking: checkingShells, restoreTitles } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);
@@ -405,10 +415,7 @@ function App() {
   const updateClaudeState = useCallback((id, state) => {
     setClaudeStates(previous => {
       if (previous[id] === state) return previous;
-      const next = { ...previous };
-      if (state === undefined) delete next[id];
-      else next[id] = state;
-      return next;
+      return { ...previous, [id]: state };
     });
   }, []);
   const remotePluginsSupported = isRemoteClient() && Boolean(currentClient.connection?.manifest?.capabilities?.remote_plugins);
@@ -2523,7 +2530,7 @@ function App() {
                       <div className="pane-body">
                         <TerminalView
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
-                          trackActivity={activity.has(tab.id)}
+                          trackActivity={activity.has(tab.id) || restoreTitles.has(tab.id)}
                           onContinued={cliSessions.continued}
                           onClaudeState={updateClaudeState}
                           onLoginTab={showLoginTab}
