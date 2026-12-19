@@ -405,7 +405,18 @@
 .workbench-shell .sidebar-section-actions { gap: 0; }
 .workbench-shell .sidebar-section-heading .icon-button,
 .workbench-shell .project-heading > .icon-button { width: 24px; height: 24px; min-height: 24px; color: var(--quiet); }
-.workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; font-size: .89rem; }
+@font-face {
+  font-family: Geist;
+  src: url("/Geist.ttf") format("truetype");
+  font-display: swap;
+}
+.workbench-shell .project-disclosure,
+.workbench-shell .sidebar-tab > :is(button[role="tab"], .sidebar-session) {
+  font-family: Geist, "PingFang SC", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+}
+.workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; }
 .workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
 .workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
 .terminal-strip .is-dragging .strip-item[data-dragging],
@@ -426,7 +437,6 @@
 }
 .workbench-shell .sidebar-tab { min-height: 30px; margin-bottom: 2px; border-radius: 8px; }
 .workbench-shell .sidebar-tab > :is(button[role="tab"], .sidebar-session) {
-  font-size: .87rem;
   min-height: 30px;
   padding: 6px 9px 6px 13px;
   gap: 8px;
@@ -437,7 +447,46 @@
   background: var(--wash);
   color: var(--sidebar-ink);
   box-shadow: none;
-  font-weight: 520;
+}
+.sidebar-tab .claude-status {
+  position: absolute;
+  inset-inline-end: 8px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  --working-color: #9a6700;
+  --done-color: #2f6fe4;
+  --blocked-color: #c93c2c;
+}
+:root[data-theme="dark"] .sidebar-tab .claude-status {
+  --working-color: #e5c07b;
+  --done-color: #76a8ff;
+  --blocked-color: #f0705f;
+}
+.workbench-shell .sidebar-tab .claude-status[data-status="working"] svg { color: var(--working-color); }
+@media (prefers-reduced-motion: no-preference) {
+  .claude-status svg { animation: claude-spin 900ms linear infinite; }
+}
+@keyframes claude-spin { to { transform: rotate(1turn); } }
+.claude-status:is([data-status="idle"], [data-status="done"])::before {
+  content: "";
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--done-color);
+}
+.claude-status[data-status="idle"]::before {
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, var(--sidebar-ink) 38%, var(--frame));
+}
+.claude-status[data-status="blocked"] {
+  color: var(--blocked-color);
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 5px;
+  font: 600 11px/1 system-ui;
 }
 .workbench-shell .sidebar-tab > button[role="tab"] > svg:first-child,
 .workbench-shell .sidebar-tab > button.sidebar-session > svg:first-child {

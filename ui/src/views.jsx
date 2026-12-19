@@ -21,7 +21,7 @@ import { readClipboardContent, transferFiles, hasFiles, imagePayload, prepareCli
 import { terminalClipboardText } from "./terminal-clipboard.mjs";
 import { openTerminalStream } from "./terminal-stream.mjs";
 import { enableMacScroll } from "./terminal-scroll.mjs";
-import { claudeTitle } from "./shell-sessions.mjs";
+import { trackClaude } from "./shell-sessions.mjs";
 import { sendFiles, shellFilePaths } from "./file-transfer";
 import { installRemoteInput } from "./remote-input";
 import { desktopTextInput } from "./desktop-text-input.mjs";
@@ -301,9 +301,11 @@ export const RemoteView = forwardRef(function RemoteView(
 
 export function TerminalView(props) {
   const [opened, setOpened] = useState(props.visible);
-  useEffect(() => { if (props.visible) setOpened(true); }, [props.visible]);
+  useEffect(() => {
+    if (props.visible || props.trackActivity) setOpened(true);
+  }, [props.visible, props.trackActivity]);
   const privateLogin = (props.session.terminalKind || props.session.kind) === "claude-login";
-  if (!props.visible && (!opened || privateLogin)) return null;
+  if (!props.visible && (privateLogin || (!opened && !props.trackActivity))) return null;
   return <OpenedTerminalView {...props} />;
 }
 
@@ -320,7 +322,7 @@ function TerminalNote({ closed, children }) {
   return <div className="terminal-note">{children}</div>;
 }
 
-function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState }) {
+function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState, trackActivity }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
   const box = useRef(),
@@ -396,16 +398,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
     const disposeScroll = isMac ? enableMacScroll(terminal) : undefined;
-    let currentTitle, reportedTitle;
-    const titleListener = terminal.onTitleChange(title => {
-      const name = claudeTitle(title);
-      if (name || !title || currentTitle) currentTitle = name;
-    });
-    const publishClaudeState = () => {
-      if (disposed || reportedTitle === currentTitle) return;
-      reportedTitle = currentTitle;
-      onClaudeState?.(session.id, currentTitle);
-    };
+    const claude = trackClaude(terminal, state => onClaudeState?.(session.id, state));
     instance.current = terminal;
     let startupPending = Boolean(session.cli_session_id && !session.closed);
     let startupVisible = !startupPending;
@@ -491,7 +484,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         }
         terminal.write(output, () => {
           if (disposed) return;
-          if (!historical) publishClaudeState();
+          if (!historical) claude.flush();
           replayingHistory.current = false;
           terminal.options.disableStdin = paused.current;
           done();
@@ -529,9 +522,10 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         if (!parked && !active) reveal();
       },
       ready(truncated) {
-        if (disposed || !visibleRef.current) return;
-        publishClaudeState();
+        if (disposed) return;
+        claude.flush();
         setScreenReady(true);
+        if (!visibleRef.current) return;
         // Claude can keep a static prompt while emitting only cursor moves
         // and changed cells. A tail replay alone cannot rebuild that screen.
         const repaint = truncated && terminal.modes.mouseTrackingMode !== "none" &&
@@ -723,8 +717,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       revealStartup.current = null;
       startupRender.dispose();
       clipboardHandler.dispose();
-      titleListener.dispose();
-      if (reportedTitle !== undefined) onClaudeState?.(session.id, undefined);
+      claude.dispose();
       host.removeEventListener("paste", onPaste, true);
       host.removeEventListener("copy", onCopy, true);
       host.removeEventListener("dragover", onDragOver);
@@ -747,13 +740,15 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     return () => observer.disconnect();
   }, [sidebarResizing, visible]);
   useEffect(() => {
-    socket.current?.setVisible(visible);
+    // Keep the existing stream for Claude's status changes. Input, clipboard,
+    // focus and PTY size are still gated by actual visibility.
+    socket.current?.setVisible(visible || trackActivity);
     if (visible) {
       if (socket.current?.readyState !== WebSocket.OPEN) return;
       resizeTerminal.current?.();
       if (focused && !preparing) instance.current?.focus();
     }
-  }, [visible, focused, preparing, session.host_input]);
+  }, [visible, trackActivity, focused, preparing, session.host_input, session.id, session.cli_session_id]);
   useEffect(() => {
     if (!instance.current) return;
     instance.current.options.theme = terminalTheme(theme, variant);

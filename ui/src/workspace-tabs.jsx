@@ -400,6 +400,11 @@ export function WorkspaceTabs({
           const runningNotice = tr(tab.sessionClaudeDesktop
             ? "Claude Desktop 占用中，请先在 Claude Desktop 中退出此会话再接续"
             : "其他窗口占用中，退出原会话后可接续");
+          const activity = !horizontal && !vertical && !opening && !runningElsewhere && !tab.sessionPaused && tab.claudeStatus;
+          const activityLabel = activity && {
+            working: tr("会话正在运行"), idle: tr("Agent 空闲"),
+            done: tr("Claude Code 已完成回复"), blocked: tr("Claude Code 等待确认"),
+          }[activity];
           const OwnerIcon = tab.sessionClaudeDesktop ? Monitor : TerminalSquare;
           const openError = tab.historySession && sessionOpenError?.id === tab.cli_session_id ? sessionOpenError.message : "";
           const errorID = `session-open-error-${tab.cli_session_id}`;
@@ -436,7 +441,7 @@ export function WorkspaceTabs({
                 className={tab.historySession ? "sidebar-session" : undefined}
                 aria-busy={opening || undefined}
                 aria-describedby={openError ? errorID : undefined}
-                aria-description={tab.sessionPaused ? tr("已暂停") : runningElsewhere ? runningNotice : undefined}
+                aria-description={tab.sessionPaused ? tr("已暂停") : runningElsewhere ? runningNotice : activityLabel || undefined}
                 aria-label={[title, tab.claudeLabel].filter(Boolean).join(" · ")}
                 aria-haspopup={chooseShell ? "menu" : undefined}
                 aria-selected={tab.historySession ? undefined : tab.id === active}
@@ -506,7 +511,14 @@ export function WorkspaceTabs({
                 {tab.claudeLabel && <small className="claude-tab-profile">{tab.claudeLabel}</small>}
                 {saved[tab.id]?.pinned && <Pin size={11} className="tab-pin" />}
                 {tab.sessionPaused && <small className="session-paused-label">{tr("已暂停")}</small>}
-                {!tab.sessionPaused && !horizontal && !vertical && (opening || tab.sessionActive && !runningElsewhere) &&
+                {activity && <span className="session-activity claude-status" data-status={activity} aria-hidden="true">
+                  {activity === "working" && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2">
+                    <circle cx="12" cy="12" r="9.4" opacity=".24" />
+                    <path d="M12 2.6A9.4 9.4 0 0 1 21.4 12" strokeLinecap="round" />
+                  </svg>}
+                  {activity === "blocked" && "!"}
+                </span>}
+                {!activity && !tab.sessionPaused && !horizontal && !vertical && (opening || tab.sessionActive && !runningElsewhere) &&
                   <LoaderCircle size={13} className="spin session-activity" role="img" aria-label={opening ? tr("正在打开会话") : tr("会话正在运行")} />}
               </button>
               {!horizontal && !vertical && runningElsewhere &&

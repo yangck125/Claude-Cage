@@ -7,6 +7,58 @@ export function claudeTitle(title) {
   return /^[✳◐◑◒◓]\ufe0f?\s+(.+)$/u.exec(title)?.[1].trim() || "";
 }
 
+// Let xterm frame the OSCs, including split UTF-8 characters. Publish only
+// after a write (or the entire replay), never for each spinner frame.
+export function trackClaude(terminal, publish) {
+  let title, activity, report, lastTitle, lastActivity;
+  const titles = terminal.onTitleChange(value => {
+    const name = claudeTitle(value);
+    if (!name && value && !title) return;
+    title = name;
+    if (!name) report = undefined;
+    activity = name && /^[◐◑◒◓]/u.test(value) ? "working" : undefined;
+  });
+  // Herdr's OSC 7501 root status takes precedence over the title animation.
+  const reports = terminal.parser.registerOscHandler(7501, data => {
+    const fields = new URLSearchParams(data.replaceAll(":", "&"));
+    const app = fields.get("app");
+    if (fields.get("id") || (app ? !["claude", "claude-code"].includes(app) : !title)) return false;
+    const state = fields.get("state");
+    if (state === "clear") {
+      title = "";
+      activity = report = undefined;
+    } else if (["working", "blocked", "error", "idle", "done"].includes(state)) {
+      title ||= "Claude Code";
+      report = state;
+    }
+    return true;
+  });
+  return {
+    flush() {
+      const current = report || activity;
+      if (title === lastTitle && current === lastActivity) return;
+      lastTitle = title;
+      lastActivity = current;
+      publish({ title, activity: current });
+    },
+    dispose() {
+      titles.dispose();
+      reports.dispose();
+      if (lastTitle !== undefined) publish(undefined);
+    },
+  };
+}
+
+export function claudeActivity(tab, signal, session, previous, watching) {
+  if (!showClaudeIcon(tab) || session?.paused || session?.running === false) return;
+  if (signal === "blocked" || signal === "error") return "blocked";
+  if (signal === "working" || (!signal && session?.active)) return "working";
+  // An idle initial replay isn't a completion. Keep an unseen finish until
+  // the user returns to this terminal, even while the project is folded.
+  if (!watching && previous && previous !== "idle") return "done";
+  return "idle";
+}
+
 // An empty title is an explicit exit. An unseen title can still be restored
 // from a live session when a background terminal has not replayed its output.
 export function shellDisplay(tab, title, session) {

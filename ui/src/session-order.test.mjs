@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
+import { claudeActivity, claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, trackClaude, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
 import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, isLastProjectTerminal, liveTerminalCount, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
 
 test("only the last live terminal in the same project needs confirmation", () => {
@@ -27,6 +27,53 @@ const sessions = [
   { id: "three", title: "第三段" },
 ];
 const keys = rows => rows.map(sessionKey);
+test("Claude activity follows a stable title and ignores spinner frames and replayed turns", () => {
+  let title, report;
+  const states = [];
+  const tracker = trackClaude({
+    onTitleChange(fn) { title = fn; return { dispose() {} }; },
+    parser: { registerOscHandler(id, fn) {
+      assert.equal(id, 7501);
+      report = fn;
+      return { dispose() {} };
+    } },
+  }, state => states.push(state));
+  title("◑ 编译");
+  title("✳ 编译");
+  tracker.flush();
+  for (const mark of ["◐", "◒", "◑", "◓", "✳"]) {
+    title(mark + " 编译");
+    tracker.flush();
+  }
+  assert.deepEqual(states.map(state => state.activity), [undefined, "working", undefined]);
+  assert.equal(report("state=working:app=other"), false);
+  assert.equal(report("state=working:id=child:app=claude-code"), false);
+  report("state=blocked:app=claude-code");
+  tracker.flush();
+  assert.equal(states.at(-1).activity, "blocked");
+  title("zsh");
+  tracker.flush();
+  assert.equal(states.at(-1).title, "");
+  tracker.dispose();
+  assert.equal(states.at(-1), undefined);
+});
+
+test("only unseen finishes have a dot and watching, restarting or exiting clears it", () => {
+  const shell = { claudeActive: true };
+  assert.equal(claudeActivity(shell), "idle");
+  assert.equal(claudeActivity(shell, "working", { active: false }), "working");
+  assert.equal(claudeActivity(shell, "idle", null, "working", true), "idle");
+  assert.equal(claudeActivity(shell, "idle", null, "working", false), "done");
+  assert.equal(claudeActivity(shell, "idle", null, "done", false), "done");
+  assert.equal(claudeActivity(shell, "idle", null, "done", true), "idle");
+  assert.equal(claudeActivity(shell, "working", null, "done", false), "working");
+  assert.equal(claudeActivity({ claudeActive: false }, undefined, null, "working"), undefined);
+  const managed = { cli_session_id: "one" };
+  assert.equal(claudeActivity(managed, undefined, { active: true }), "working");
+  assert.equal(claudeActivity(managed, undefined, { paused: true }, "working"), undefined);
+  assert.equal(claudeActivity({ ...managed, closed: true }, "working"), undefined);
+});
+
 test("Claude starts before a prompt and exits to a plain terminal even with a stale session snapshot", () => {
   const tab = { id: "terminal:a", terminalKind: "shell", workspace: "/demo" };
   assert.equal(showClaudeIcon(tab), false);

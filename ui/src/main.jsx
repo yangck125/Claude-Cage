@@ -12,7 +12,7 @@ import {
   maxSidebarWidth,
   nextSidebarWidth,
 } from "./sidebar-width.mjs";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   CircleAlert,
@@ -50,7 +50,7 @@ import { pluginNavigation } from "./plugin-desktop-app-state.mjs";
 import { PluginDesktopApp, desktopAppPath } from "./plugin-desktop-app";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { TerminalStrip } from "./terminal-strip";
-import { shellDisplay, visibleSession } from "./shell-sessions.mjs";
+import { claudeActivity, shellDisplay, visibleSession } from "./shell-sessions.mjs";
 import { useShellLinks } from "./use-shell-links";
 import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
@@ -104,7 +104,7 @@ import { SafetyPanel, interruptionReason } from "./safety";
 import { SafetyChecklistContext, SafetyMessage } from "./safety-message";
 import { networkState, isGuestLocalURL } from "./safety-state.mjs";
 import { needsProxySetup } from "./onboarding-state.mjs";
-import { isWindowFocused, useWindowVisibility } from "./window-visibility";
+import { isWindowFocused, useWindowFocus, useWindowVisibility } from "./window-visibility";
 import {
   createNotificationDeduplicator,
   defaultNotificationPreferences,
@@ -394,19 +394,20 @@ function App() {
     layout.side === "left" ? "right" : "left";
   const running = Boolean(status?.vm_running);
   const currentClient = getClientContext();
-  const [claudeTitles, setClaudeTitles] = useState({});
+  const [claudeStates, setClaudeStates] = useState({});
+  const claudeTitles = Object.fromEntries(Object.entries(claudeStates).map(([id, state]) => [id, state.title]));
   const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);
     if (shell) linkedShells.set(shell, session);
   }
-  const updateClaudeState = useCallback((id, title) => {
-    setClaudeTitles(previous => {
-      if (previous[id] === title) return previous;
+  const updateClaudeState = useCallback((id, state) => {
+    setClaudeStates(previous => {
+      if (previous[id] === state) return previous;
       const next = { ...previous };
-      if (title === undefined) delete next[id];
-      else next[id] = title;
+      if (state === undefined) delete next[id];
+      else next[id] = state;
       return next;
     });
   }, []);
@@ -1852,12 +1853,21 @@ function App() {
   const claudeNumbers = new Map(claudeProfiles.accounts?.map(account => [account.id, account.number]));
   const terminalAccountName = (tab) => claudeLabels.get(tab.claude_account_id) ||
     (tab.terminalKind === "claude-login" ? tr("新账号登录") : tab.claude_account_id ? tr("Claude 账号") : "");
+  const previousActivity = useRef(new Map());
+  const activity = new Map();
+  const watchingTerminal = useWindowFocus() && !desktopOpen && !showHome && !settingsOpen && !managementPage;
+  const sessionsByID = new Map(cliSessions.sessions.map(session => [session.id, session]));
   const displayTabs = orderedTabs(tabs, metadata).map(tab => {
     if (tab.kind !== "terminal") return tab;
-    const shell = shellDisplay(tab, claudeTitles[tab.sessionId], linkedShells.get(tab.id));
-    return { ...tab, ...shell, claudeLabel: terminalAccountName(tab),
+    const session = sessionsByID.get(tab.cli_session_id) || linkedShells.get(tab.id);
+    const shell = shellDisplay(tab, claudeTitles[tab.sessionId], session);
+    const status = claudeActivity({ ...tab, ...shell }, claudeStates[tab.sessionId]?.activity, session,
+      previousActivity.current.get(tab.id), watchingTerminal && active === tab.id);
+    if (status) activity.set(tab.id, status);
+    return { ...tab, ...shell, claudeStatus: status, claudeLabel: terminalAccountName(tab),
       claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) };
   });
+  useLayoutEffect(() => { previousActivity.current = activity; }, [activity]);
   const labels = shellTabLabels(displayTabs, metadata);
   const browserTabs = displayTabs.filter((tab) => tab.kind !== "terminal");
   // Keep the ordinary browser view mounted across short terminal/settings
@@ -2512,7 +2522,8 @@ function App() {
                       {visible && terminalHeader(tab, positions?.keys().next().value)}
                       <div className="pane-body">
                         <TerminalView
-                          session={{ ...tab, id: tab.sessionId, paused: !tab.closed && cliSessions.sessions.some(s => s.id === tab.cli_session_id && s.paused) }}
+                          session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
+                          trackActivity={activity.has(tab.id)}
                           onContinued={cliSessions.continued}
                           onClaudeState={updateClaudeState}
                           onLoginTab={showLoginTab}
