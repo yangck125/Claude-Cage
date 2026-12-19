@@ -12,23 +12,39 @@
 .client-shell[data-mac-titlebar] { padding-top: 28px; background: var(--sidebar, var(--chrome)); }
 .client-shell[data-mac-titlebar]:has(.terminal-strip):not(:has(> :is(.local-background, .client-error))) {
   padding-top: 0;
-  --strip-top: 10px;
+  /* The native window buttons are centred 16pt below the top edge. */
+  --strip-height: 32px;
+  --strip-top: 0px;
   --window-controls: 86px;
   --sidebar-inset: 28px;
   /* Keep the SSH picker accessible when its sidebar button is hidden. */
   &:has(.sidebar-collapsed) > .client-toolbar {
     position: absolute;
     left: 84px;
-    top: 10px;
+    top: 0;
     z-index: 6;
-    height: 35px;
+    height: var(--strip-height);
+    min-height: 0;
     padding: 0;
     background: transparent;
     border: 0;
   }
   & > .client-toolbar > :not(.ssh-fallback) { display: none; }
-  & .ssh-fallback { padding: 0; width: 28px; font-size: 0; gap: 0; border: 0; background: transparent; }
+  & .ssh-fallback {
+    padding: 0;
+    width: 28px;
+    min-height: 28px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0;
+    gap: 0;
+  }
+  & .ssh-fallback:hover { background: var(--hover); color: var(--strong); }
   &:has(> .client-toolbar) { --window-controls: 112px; }
+  & .strip-sheet { top: 3px; }
+  & .strip-item > button[role="tab"] { min-height: 0; }
 }
 .workbench-shell .workspace-sidebar { padding-top: var(--sidebar-inset, 0); }
 .sidebar-collapsed .terminal-strip { padding-left: var(--window-controls, 10px); }
@@ -172,6 +188,40 @@
 .compact-alert .modal-footer button:not(.primary) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .compact-alert .modal-footer button:not(.primary):hover { background: color-mix(in srgb, var(--ink) 13%, transparent); }
 .compact-workbench-controls { display: inline-flex; align-items: center; flex: none; gap: 2px; }
+.terminal-chrome .compact-workbench-controls {
+  gap: 4px;
+  color: var(--muted);
+  padding-inline-end: 12px;
+  margin-inline-end: 9px;
+  position: relative;
+}
+.terminal-chrome .compact-workbench-controls::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  height: 15px;
+  width: 1px;
+  background: var(--line);
+}
+.terminal-chrome .compact-workbench-controls > button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+}
+.terminal-chrome .sidebar-expand-logo { display: none; }
+.terminal-chrome .sidebar-expand-icon { display: block; width: 16px; height: 16px; }
+.terminal-chrome .app-update-button {
+  border-radius: 7px;
+  background: transparent;
+  color: var(--warning);
+  box-shadow: none;
+}
+.terminal-chrome .app-update-button:hover:not(:disabled) { background: var(--hover); box-shadow: none; color: var(--warning); }
+.terminal-chrome .app-update-button.failed { color: var(--danger); }
+.terminal-chrome .app-update-button:not(.busy) svg { width: 16px; height: 16px; }
+.terminal-chrome .app-update-ring-track { stroke: var(--line); }
+.terminal-chrome .app-update-percent { font-size: 9px; }
 .workbench-main > .desktop-sidebar-reveal, .workbench-mic, .workbench-notice {
   position: absolute;
   z-index: 12;
@@ -239,7 +289,7 @@
 /* The active tab and the work surface form a single sheet. */
 .terminal-strip, .terminal-strip [role="tablist"], .strip-item { display: flex; align-items: center; min-width: 0; }
 .terminal-strip {
-  height: calc(35px + var(--strip-top, 3px));
+  height: calc(var(--strip-height, 35px) + var(--strip-top, 3px));
   flex: none;
   padding: var(--strip-top, 3px) 8px 0 11px;
   gap: 2px;
