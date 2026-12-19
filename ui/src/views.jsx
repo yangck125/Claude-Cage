@@ -301,12 +301,18 @@ export const RemoteView = forwardRef(function RemoteView(
 
 export function TerminalView(props) {
   const [opened, setOpened] = useState(props.visible);
+  const [replayedID, setReplayedID] = useState(null);
   useEffect(() => {
     if (props.visible || props.trackActivity) setOpened(true);
   }, [props.visible, props.trackActivity]);
-  const privateLogin = (props.session.terminalKind || props.session.kind) === "claude-login";
-  if (!props.visible && (privateLogin || (!opened && !props.trackActivity))) return null;
-  return <OpenedTerminalView {...props} />;
+  const { session } = props;
+  const kind = session.terminalKind || session.kind;
+  // A prompt lookup for another shell can finish before this PTY has even
+  // delivered its first frame. Only this terminal's replay can retire it.
+  const restoreTitle = kind === "shell" && !session.closed && !session.cli_session_id &&
+    !session.incognito && session.id !== replayedID;
+  if (!props.visible && (kind === "claude-login" || (!opened && !props.trackActivity && !restoreTitle))) return null;
+  return <OpenedTerminalView {...props} trackActivity={props.trackActivity || restoreTitle} onReplayed={setReplayedID} />;
 }
 
 // Switching back to a parked terminal briefly reopens its stream. Only
@@ -322,7 +328,7 @@ function TerminalNote({ closed, children }) {
   return <div className="terminal-note">{children}</div>;
 }
 
-function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState, trackActivity }) {
+function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState, trackActivity, initialClaudeTitle, onReplayed }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
   const box = useRef(),
@@ -398,7 +404,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
     const disposeScroll = isMac ? enableMacScroll(terminal) : undefined;
-    const claude = trackClaude(terminal, state => onClaudeState?.(session.id, state));
+    const claude = trackClaude(terminal, state => onClaudeState?.(session.id, state), initialClaudeTitle);
     instance.current = terminal;
     let startupPending = Boolean(session.cli_session_id && !session.closed);
     let startupVisible = !startupPending;
@@ -524,6 +530,8 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       ready(truncated) {
         if (disposed) return;
         claude.flush();
+        // The initial socket-open notification precedes any replay data.
+        if (truncated !== undefined) onReplayed(session.id);
         setScreenReady(true);
         if (!visibleRef.current) return;
         // Claude can keep a static prompt while emitting only cursor moves

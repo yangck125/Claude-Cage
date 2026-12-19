@@ -58,6 +58,24 @@ test("Claude activity follows a stable title and ignores spinner frames and repl
   assert.equal(states.at(-1).title, "");
 });
 
+test("a cold replay keeps the saved shell name until the terminal supplies a replacement or exits", () => {
+  let title;
+  const changes = [];
+  const tracker = trackClaude({
+    onTitleChange(fn) { title = fn; return { dispose() {} }; },
+    parser: { registerOscHandler() { return { dispose() {} }; } },
+  }, state => changes.push(state.title), "commands 插件使用");
+  tracker.flush();
+  assert.deepEqual(changes, [], "a truncated replay with no title must preserve the cached name");
+  title("zsh");
+  tracker.flush();
+  assert.deepEqual(changes, [""], "an exit while the client was closed clears the cache");
+  title("✳ New session");
+  tracker.flush();
+  assert.deepEqual(changes, ["", "New session"]);
+  tracker.dispose();
+});
+
 test("switching between two shells keeps their Claude names through view replacement", () => {
   const states = new Map();
   function shell(id) {

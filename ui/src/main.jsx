@@ -51,7 +51,7 @@ import { PluginDesktopApp, desktopAppPath } from "./plugin-desktop-app";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { TerminalStrip } from "./terminal-strip";
 import { claudeActivity, shellDisplay, visibleSession } from "./shell-sessions.mjs";
-import { useShellLinks } from "./use-shell-links";
+import { useShellLinks, useShellTitles } from "./use-shell-links";
 import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
 import { SessionAccount } from "./session-account";
@@ -405,8 +405,8 @@ function App() {
       return next;
     });
   }, [tabs]);
-  const claudeTitles = Object.fromEntries(Object.entries(claudeStates).map(([id, state]) => [id, state.title]));
-  const { links: shellLinks, checking: checkingShells, restoreTitles } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
+  const claudeTitles = useShellTitles(tabs, terminalTabsScope, claudeStates);
+  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);
@@ -2530,7 +2530,8 @@ function App() {
                       <div className="pane-body">
                         <TerminalView
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
-                          trackActivity={activity.has(tab.id) || restoreTitles.has(tab.id)}
+                          trackActivity={activity.has(tab.id)}
+                          initialClaudeTitle={claudeTitles[tab.sessionId]}
                           onContinued={cliSessions.continued}
                           onClaudeState={updateClaudeState}
                           onLoginTab={showLoginTab}

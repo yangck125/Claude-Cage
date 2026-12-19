@@ -9,8 +9,9 @@ export function claudeTitle(title) {
 
 // Let xterm frame the OSCs, including split UTF-8 characters. Publish only
 // after a write (or the entire replay), never for each spinner frame.
-export function trackClaude(terminal, publish) {
-  let title, activity, report, lastTitle, lastActivity;
+export function trackClaude(terminal, publish, initialTitle) {
+  let title = initialTitle, lastTitle = initialTitle;
+  let activity, report, lastActivity;
   const titles = terminal.onTitleChange(value => {
     // A title update can drop the spinner without changing the session.
     const name = value && value === title ? title : claudeTitle(value);
