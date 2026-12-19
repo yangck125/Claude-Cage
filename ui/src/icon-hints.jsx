@@ -14,12 +14,14 @@ export function IconHints() {
     let temporaryLabel = false;
     let hovering = null;
     let focused = null;
+    let hoverTimer;
     let touchTimer;
     let longPressed = null;
 
     function candidate(node) {
       const element = node instanceof Element ? node.closest('button, a[href], [role="button"], [role="img"][aria-label], svg[aria-label]') : null;
       if (!element || element.closest(".icon-hint")) return null;
+      if (element.hasAttribute("data-tab-hint")) return element;
       const isImage = element.matches('[role="img"], svg');
       if (isImage && element.closest('button, a[href], [role="button"]')) return null;
       if (!isImage) {
@@ -33,6 +35,7 @@ export function IconHints() {
     }
 
     function hide() {
+      clearTimeout(hoverTimer);
       if (current && savedTitle !== null && !current.hasAttribute("title")) current.setAttribute("title", savedTitle);
       if (current && temporaryLabel && current.getAttribute("aria-label") === savedTitle) current.removeAttribute("aria-label");
       current = null;
@@ -44,9 +47,15 @@ export function IconHints() {
       if (!element?.isConnected) { hide(); return; }
       if (current === element) return;
       hide();
+      const tabTitle = element.dataset.tabHint;
+      if (tabTitle) {
+        const label = element.querySelector(":scope > span");
+        if (!label || label.scrollWidth <= label.clientWidth || element.closest(".is-dragging")) return;
+      }
       current = element;
       savedTitle = element.getAttribute("title");
-      hint.textContent = savedTitle || element.getAttribute("aria-label") || element.querySelector("img[alt]")?.getAttribute("alt");
+      hint.classList.toggle("tab-hint", Boolean(tabTitle));
+      hint.textContent = tabTitle || savedTitle || element.getAttribute("aria-label") || element.querySelector("img[alt]")?.getAttribute("alt");
       if (savedTitle !== null) {
         if (!element.hasAttribute("aria-label")) { element.setAttribute("aria-label", savedTitle); temporaryLabel = true; }
         element.removeAttribute("title");
@@ -55,6 +64,12 @@ export function IconHints() {
       hint.hidden = false;
       const box = element.getBoundingClientRect();
       const tip = hint.getBoundingClientRect();
+      if (tabTitle && element.closest(".sidebar-tab") && box.right + 12 + tip.width <= window.innerWidth - 8) {
+        hint.style.left = (box.right + 12) + "px";
+        const centered = box.top + (box.height - tip.height) / 2;
+        hint.style.top = Math.max(8, Math.min(window.innerHeight - tip.height - 8, centered)) + "px";
+        return;
+      }
       const left = Math.max(8, Math.min(window.innerWidth - tip.width - 8, box.left + (box.width - tip.width) / 2));
       const top = box.bottom + 8 + tip.height <= window.innerHeight ? box.bottom + 8 : Math.max(8, box.top - tip.height - 8);
       hint.style.left = `${left}px`;
@@ -62,8 +77,13 @@ export function IconHints() {
     }
     function over(event) {
       if (event.pointerType === "touch") return;
-      hovering = candidate(event.target);
-      if (hovering) show(hovering);
+      const element = candidate(event.target);
+      if (element === hovering) return;
+      hovering = element;
+      if (element?.dataset.tabHint) {
+        hide();
+        if (!event.buttons) hoverTimer = setTimeout(() => show(element), 400);
+      } else if (element) show(element);
     }
     function out(event) {
       if (event.pointerType === "touch" || !hovering || hovering.contains(event.relatedTarget)) return;
@@ -81,6 +101,7 @@ export function IconHints() {
     }
     function blur(event) { if (focused === event.target) { focused = null; if (hovering) show(hovering); else hide(); } }
     function down(event) {
+      if (hovering?.dataset.tabHint || current?.dataset.tabHint) dismiss();
       if (event.pointerType !== "touch") return;
       clearTimeout(touchTimer);
       longPressed = null;

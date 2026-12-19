@@ -16,3 +16,17 @@
   pointer-events: none;
 }
 .icon-hint[hidden] { display: none; }
+.icon-hint.tab-hint {
+  width: max-content;
+  padding: 5px 9px;
+  border-color: color-mix(in srgb, var(--strong) 10%, transparent);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+  font-family: Geist, "PingFang SC", system-ui, sans-serif;
+  font-weight: 400;
+  text-wrap: pretty;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .icon-hint.tab-hint { animation: tab-hint-in 110ms ease-out; }
+}
+@keyframes tab-hint-in { from { opacity: 0; } }

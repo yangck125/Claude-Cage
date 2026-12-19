@@ -173,7 +173,7 @@ export function TerminalStrip({ tabs, active, saved, busy, opening = 0, onSelect
             onPointerDown={event => startDrag(event, tab.id)} onPointerMove={moveDrag}
             onPointerUp={event => finishDrag(event, true)} onPointerCancel={event => finishDrag(event, false)}
             onLostPointerCapture={event => finishDrag(event, false)}
-            title={name} onClick={event => {
+            data-tab-hint={name} onClick={event => {
               if (!event.detail || !suppressClick.current) onSelect(tab.id);
               suppressClick.current = false;
             }}>

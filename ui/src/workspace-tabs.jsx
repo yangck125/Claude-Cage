@@ -448,7 +448,8 @@ export function WorkspaceTabs({
                     : -1
                 }
                 disabled={tab.historySession ? busy || opening || runningElsewhere : !ready && tab.kind !== "terminal"}
-                title={runningElsewhere ? `${title}\n${runningNotice}` : tab.url ? `${title}\n${tab.url}` : [title, tab.claudeAccountNumber && tr("账号 {0}", tab.claudeAccountNumber), tab.claudeLabel].filter(Boolean).join(" · ")}
+                data-tab-hint={tab.kind === "terminal" && !runningElsewhere ? title : undefined}
+                title={runningElsewhere ? `${title}\n${runningNotice}` : tab.kind === "terminal" ? undefined : tab.url ? `${title}\n${tab.url}` : title}
                 onClick={() => onSelect(tab.id)}
                 onContextMenu={(event) => showMenu(tab, event)}
                 onKeyDown={(event) => {
