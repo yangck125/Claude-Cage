@@ -28,7 +28,6 @@ export function installRemoteInput(
     copyContext = "",
     copyRevision,
     copyTimer,
-    pending = 0,
     composing = false,
     compositionTarget = "",
     compositionSession = "",
@@ -525,7 +524,6 @@ export function installRemoteInput(
       } else {
         await writeClipboard(content.text);
       }
-      if (valid()) say("已复制到本机");
     } catch (error) {
       if (!valid()) return;
       if (typeof content.text === "string") onFallback(content.text, "请在这里复制到本机。");
@@ -544,7 +542,6 @@ export function installRemoteInput(
     if (disposed || !isActive()) return;
     flushText();
     copyRequested = true;
-    say("正在复制所选文本…");
     clearTimeout(copyTimer);
     if (sharedClipboard()) { chord(key); copyRequested = false; return; }
     prepareCopy();
@@ -571,51 +568,27 @@ export function installRemoteInput(
   const paste = (text) => {
     if (disposed) return false;
     flushText();
-    pending++;
-    say("正在粘贴…");
     transport.focus();
-    transport.pasteText(text).then(
-      () => {
-        pending--;
-        say(pending ? "正在粘贴…" : "已粘贴");
-      },
-      () => {
-        pending--;
-        say("粘贴连接未就绪，请重新连接画面后重试");
-      },
-    );
+    transport.pasteText(text).catch(() => say("粘贴连接未就绪，请重新连接画面后重试"));
     return true;
   };
   const receive = (content, preparation = preparePaste?.()) => {
     if (disposed || !isActive()) { preparation?.dispose(); return; }
     flushText();
-    pending++;
-    say("正在传递剪贴板内容…");
     transport.focus();
-    return pasteContent(content, preparation).then(
-      () => {
-        pending--;
-        say(pending ? "正在粘贴…" : "已传递到当前输入位置");
-      },
-      (error) => {
-        pending--;
-        if (error.name === "NotAllowedError" && !disposed) {
-          onFallback(
-            "",
-            "浏览器未允许读取剪贴板。图片可直接拖入画面；文本可在这里粘贴。",
-          );
-          return;
-        }
-        say(error.message || "图片或文本未能传入，请重新连接后重试");
-      },
-    ).finally(() => preparation?.dispose());
+    return pasteContent(content, preparation).catch(error => {
+      if (error.name === "NotAllowedError" && !disposed) {
+        onFallback("", "浏览器未允许读取剪贴板。图片可直接拖入画面；文本可在这里粘贴。");
+        return;
+      }
+      say(error.message || "图片或文本未能传入，请重新连接后重试");
+    }).finally(() => preparation?.dispose());
   };
   const readAndPaste = (shift = false) => {
     if (disposed || !isActive()) return;
     flushText();
     if (sharedClipboard()) {
       const id = getTargetId();
-      say("正在粘贴…");
       return transport.runKeyAction(async sendKey => {
         const before = await caretRect?.();
         await syncClipboard();
@@ -625,7 +598,6 @@ export function installRemoteInput(
           throw new Error("粘贴位置已切换，请回到原输入位置重试");
         }
         for (const key of shortcutKeys("v", shift)) await sendKey(...key);
-        say("已粘贴");
       }).catch(error => say(error.message || "剪贴板尚未同步，请重新复制后重试"));
     }
     const preparation = preparePaste?.();

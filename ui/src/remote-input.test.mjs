@@ -298,6 +298,7 @@ test("a desktop uses its scoped clipboard and preserves held Control during past
     await f.controller.readAndPaste();
     assert.equal(synced, 1);
     assert.equal(f.reads(), 0);
+    assert.deepEqual(f.statuses, []);
     assert.ok(!f.keys.some(([sym, , down]) => sym === 0xffe3 && down === false));
   } finally { f.controller.dispose(); }
 });
@@ -1162,6 +1163,7 @@ test("native menu paste accepts every rapid gesture, without debouncing", async 
     assert.equal(f.reads(), 10);
     assert.equal(f.pastes.length, 10);
     assert.ok(f.pastes.every((t) => t === "中文🙂"));
+    assert.deepEqual(f.statuses, []);
   } finally {
     f.controller.dispose();
   }
@@ -1304,6 +1306,7 @@ test("verified page copies only write to the host from the focused live tab", as
   try {
     await copy();
     assert.deepEqual(f.writes, ["实际复制的文字🙂"]);
+    assert.deepEqual(f.statuses, []);
     await copy("other-tab");
     f.doc.hasFocus = () => false;
     await copy();

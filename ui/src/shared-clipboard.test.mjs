@@ -441,6 +441,7 @@ test("a guest copy reaches the host while host files wait for a paste", async ()
     f.host({ files: "unpasted files" }); await f.controller.poll();
     f.guest({ text: "guest copy" }); await settle(); await settle();
     assert.deepEqual(f.writes, [{ text: "guest copy" }]);
+    assert.deepEqual(f.notices, []);
     await f.controller.sync();
     assert.equal(f.sent.some(value => value.files), false);
   } finally { f.controller.dispose(); }

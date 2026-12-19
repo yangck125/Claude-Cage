@@ -548,7 +548,6 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       if (text === undefined) return true;
       try {
         await writeClipboard(text);
-        if (!disposed) onStatus("已复制终端选中文本");
       } catch { if (!disposed) onStatus("无法写入本机剪贴板"); }
       return true;
     });
@@ -581,7 +580,6 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         !hostInput.current && !paused.current && ws.readyState === WebSocket.OPEN;
       // Attach rejection immediately, even while another image is in flight.
       const ready = Promise.resolve(content).then(value => ({ value }), error => ({ error }));
-      onStatus("正在传递剪贴板内容…");
       void enqueue(async () => {
         const { value, error } = await ready;
         if (error) throw error;
@@ -599,7 +597,6 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         // Honor xterm's bracketed-paste mode without enqueuing behind this job.
         emittingPaste = true;
         try { terminal.paste(text); } finally { emittingPaste = false; }
-        onStatus(value.png || value.files || value.fileSelection ? "附件已保存到 Cage，路径已插入终端" : "已粘贴");
       }).catch((error) => { if (!disposed) onStatus(error.message); });
     };
     const host = box.current;
@@ -629,15 +626,16 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       if (!text) {
         // Claude owns its TUI selection while mouse reporting is enabled. CSI-u
         // preserves Ctrl+Shift+C, which cannot be represented as plain Ctrl+C.
-        if (terminal.modes.mouseTrackingMode !== "none")
-          void enqueue(() => send("\x1b[99;6u")).catch(() => {});
-        onStatus(terminal.modes.mouseTrackingMode === "none"
-          ? translate("请先拖选要复制的终端文字")
-          : translate("当前程序接管了鼠标。请按住 {0} 拖选文字，再复制。", isMac ? "Option" : "Shift"));
+        if (terminal.modes.mouseTrackingMode !== "none") {
+          void enqueue(() => send("\x1b[99;6u")).catch(error => {
+            if (!disposed) onStatus(error.message);
+          });
+        } else {
+          onStatus(translate("请先拖选要复制的终端文字"));
+        }
         return;
       }
       void writeClipboard(text)
-        .then(() => onStatus("已复制终端选中文本"))
         .catch(() => onStatus("无法写入本机剪贴板"));
     };
     const onCopy = (event) => {

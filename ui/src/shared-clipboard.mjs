@@ -166,7 +166,6 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
       revision = result.revision;
       acknowledgedRevision = result.revision;
       lastPayload = JSON.stringify(content);
-      onStatus(content.files ? "文件已复制到本机，可在本机粘贴" : "已复制到本机");
     }).catch(() => {
       if (session === sessionGeneration) warn();
     }).finally(releaseFiles);
