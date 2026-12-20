@@ -20,6 +20,7 @@ function LocalExtensionImport({ existing, onUpdated, onClose }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const alive = useRef(true);
   useEffect(() => {
+    alive.current = true;
     api('/client/browser-extensions').then(data => { if (alive.current) { setProfiles(data.profiles); setProfileID(data.profiles[0]?.id || ''); } })
       .catch(error => { if (alive.current) setError(error.message); });
     return () => { alive.current = false; };
@@ -87,14 +88,20 @@ export function BrowserExtensions({ onOpenPage, onInternal, onConfirm }) {
   const tr = useTranslation();
   const [items, setItems] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState('');
   const [preview, setPreview] = useState(null), [importing, setImporting] = useState(false);
-  const file = useRef(), alive = useRef(true), pending = useRef(null);
+  const file = useRef(), alive = useRef(true), pending = useRef(null), loadSeq = useRef(0);
   const connection = useRef(getClientContext().connection_id);
   const load = async () => {
+    const seq = ++loadSeq.current;
     setError('');
-    try { const result = await api('/browser/extensions', { mode: 'list' }); if (alive.current) setItems(result.items); }
-    catch (error) { if (alive.current) setError(error.message); }
+    try {
+      const result = await api('/browser/extensions', { mode: 'list' });
+      if (alive.current && seq === loadSeq.current) setItems(result.items);
+    } catch (error) {
+      if (alive.current && seq === loadSeq.current) setError(error.message);
+    }
   };
   useEffect(() => {
+    alive.current = true;
     void load();
     return () => { alive.current = false; if (pending.current && getClientContext().connection_id === connection.current) void api('/browser/extensions', { mode: 'cancel', session: pending.current }).catch(() => {}); };
   }, []);
@@ -110,24 +117,35 @@ export function BrowserExtensions({ onOpenPage, onInternal, onConfirm }) {
     } catch (error) { if (alive.current) setError(error.message); }
     finally { if (alive.current) setBusy(''); }
   };
-  const act = async (mode, id) => {
+  const act = async (mode, id, managed = true) => {
     if (busy) return;
-    if (mode === 'remove' && !(await onConfirm({ title: '移除此扩展？', body: '扩展将从 Cage 浏览器中移除。本机 Edge 或 Chrome 中的扩展保持原状。', confirm: '移除扩展' }))) return;
+    if (mode === 'remove' && managed && !(await onConfirm({ title: '移除此扩展？', body: '扩展将从 Cage 浏览器中移除。本机 Edge 或 Chrome 中的扩展保持原状。', confirm: '移除扩展' }))) return;
     setBusy(id || mode); setError('');
+    loadSeq.current++;
     try {
       const result = await api('/browser/extensions', { mode, id, ...(mode === 'install' ? { session: preview.session } : {}) });
+      if (!alive.current) return;
       if (mode === 'install' || mode === 'cancel') { pending.current = null; setPreview(null); }
       if (result.native) await onInternal('extensions', result.id);
       else if (result.id && result.url) await onOpenPage(result);
-      else if (result.items) setItems(result.items);
-    } catch (error) { setError(error.message); }
-    finally { setBusy(''); }
+      else if (result.items) { loadSeq.current++; setItems(result.items); }
+    } catch (error) {
+      if (alive.current) {
+        if (mode === 'install' && (error.status === 404 || error.status === 410)) { pending.current = null; setPreview(null); }
+        setError(error.message);
+      }
+    } finally { if (alive.current) setBusy(''); }
   };
   const cancel = async () => {
+    if (busy || !preview) return;
+    const session = preview.session;
     setBusy('cancel'); setError('');
-    try { await api('/browser/extensions', { mode: 'cancel', session: preview.session }); pending.current = null; setPreview(null); }
-    catch (error) { setError(error.message); }
-    finally { setBusy(''); }
+    try { await api('/browser/extensions', { mode: 'cancel', session }); }
+    catch (error) { if (alive.current && error.status !== 404 && error.status !== 410) setError(error.message); }
+    finally {
+      pending.current = null;
+      if (alive.current) { setPreview(null); setBusy(''); }
+    }
   };
   return <div className="browser-extensions">
     <div className="browser-setting-actions">
@@ -144,7 +162,7 @@ export function BrowserExtensions({ onOpenPage, onInternal, onConfirm }) {
       <Permissions item={preview} expanded />
       <div className="browser-setting-actions"><button className="primary" disabled={Boolean(busy)} onClick={() => act('install')}>{tr("安装扩展")}</button><button disabled={Boolean(busy)} onClick={cancel}>{tr("取消")}</button></div>
     </section>}
-    {importing && <LocalExtensionImport existing={items || []} onUpdated={setItems} onClose={() => setImporting(false)} />}
+    {importing && <LocalExtensionImport existing={items || []} onUpdated={nextItems => { loadSeq.current++; setItems(nextItems); }} onClose={() => setImporting(false)} />}
     <div className="browser-setting-heading"><h3>{tr("已安装的扩展")}{items ? `（${items.length}）` : ''}</h3></div>
     {items === null && !error ? <p role="status">{tr("正在读取扩展…")}</p> : items?.length === 0 ? <div className="extension-empty"><Puzzle size={28} /><strong>{tr("让浏览器更合用")}</strong><p>{tr("添加扩展，或从本机浏览器导入已有扩展。")}</p></div> : items?.map(item => <article className="extension-item" key={item.id}>
       <div className="browser-setting-heading"><div><strong>{item.name}</strong><span className="extension-version">{item.version}</span></div>
@@ -153,7 +171,7 @@ export function BrowserExtensions({ onOpenPage, onInternal, onConfirm }) {
       <Permissions item={item} />
       <div className="extension-item-footer"><span>{item.id}</span><div className="browser-setting-actions">
         {item.optionsUrl && <button disabled={Boolean(busy) || !item.enabled} onClick={() => act('options', item.id)}>{tr("扩展选项")}</button>}
-        <button disabled={Boolean(busy) || item.mayDisable === false} onClick={() => act('remove', item.id)}><Trash2 size={14} />{item.managed ? tr("移除") : tr("管理")}</button>
+        <button disabled={Boolean(busy) || item.mayDisable === false} onClick={() => act('remove', item.id, Boolean(item.managed))}><Trash2 size={14} />{item.managed ? tr("移除") : tr("管理")}</button>
       </div></div>
     </article>)}
     <div className="browser-settings-links"><button onClick={() => onInternal('extensions')}><ExternalLink size={15} />{tr("Chromium 扩展管理")}</button>

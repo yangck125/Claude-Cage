@@ -175,6 +175,21 @@ test("isolated desktop clipboard stays connected across window occlusion and pau
     desktopClipboardState({ ready: false, focused: true, visible: true, windowVisible: true, native: true }),
     { connected: false, pollingVisible: false },
   );
+
+  // Yielding the shared clipboard slot to another active desktop (e.g. a plugin desktop app)
+  // disconnects the hidden desktop clipboard without changing normal occlusion behavior.
+  assert.deepEqual(
+    desktopClipboardState({ ready: true, focused: true, visible: false, windowVisible: true, native: true, yielded: true }),
+    { connected: false, pollingVisible: false },
+  );
+  assert.deepEqual(
+    desktopClipboardState({ ready: true, focused: true, visible: true, windowVisible: true, native: true, yielded: true }),
+    { connected: false, pollingVisible: false },
+  );
+  assert.deepEqual(
+    desktopClipboardState({ ready: true, focused: true, visible: true, windowVisible: false, native: true, yielded: false }),
+    { connected: true, pollingVisible: false },
+  );
 });
 
 test("reconcileAccountDesktopPanes switches off retired default Desktop and emits merge notice once", () => {

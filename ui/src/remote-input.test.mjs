@@ -1636,4 +1636,46 @@ test('remote hover shape updates even without an editable focus and rejects arbi
       f.controller.dispose();
     }
   });
+
+  test("user activity during an in-flight slow caret poll does not spawn duplicate polling loops", async () => {
+    const clock = fakeClock();
+    let readings = 0;
+    let holdNext = false;
+    let finishCaret = null;
+    const f = fixture(false, true, {
+      ...clock,
+      caretRect: () => {
+        readings++;
+        const value = { available: true, context: "a".repeat(32), rect: [240, 120, 0, 24] };
+        if (!holdNext) return Promise.resolve(value);
+        holdNext = false;
+        return new Promise((resolve) => {
+          finishCaret = () => resolve(value);
+        });
+      },
+    });
+    try {
+      f.rfb.focus();
+      // Let caretWait back off to caretPollSlow (2000ms).
+      await clock.advance(25000);
+      // Hold the next slow poll in flight.
+      holdNext = true;
+      await clock.advance(2000);
+      assert.ok(finishCaret, "slow caret poll should be in flight");
+      // Multiple user actions arrive while await syncCaret() is still pending.
+      f.key("keydown", "a", "KeyA");
+      f.container.dispatchEvent(new Event("wheel"));
+      f.key("keydown", "b", "KeyB");
+      // Resolve the in-flight caret reading; only one fast poll loop should continue.
+      finishCaret();
+      for (let turn = 0; turn < 8; turn++) await Promise.resolve();
+      readings = 0;
+      await clock.advance(1000);
+      assert.equal(readings, 4, "must run a single 250ms polling loop");
+      await clock.advance(1000);
+      assert.equal(readings, 8, "duplicate polling loops must not accumulate");
+    } finally {
+      f.controller.dispose();
+    }
+  });
 }

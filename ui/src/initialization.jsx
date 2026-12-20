@@ -241,6 +241,10 @@ function Initialization({ initial, onComplete }) {
     });
   }
   async function back() {
+    if (step === "system" && pending) {
+      setStep("install");
+      return;
+    }
     if (step === "proxy" && proxyDirty && !await confirm({ title: "放弃尚未应用的代理修改？", body: "已经保存并应用的代理会保留，当前未应用的表单修改会丢弃。", confirm: "放弃修改" })) return;
     if (step === "proxy" && !proxyDirty && dnsDirty && !await confirm({ title: "放弃尚未保存的修改？", body: "当前环境不会改变。关闭后会丢弃这次表单修改。", confirm: "放弃修改" })) return;
     setProxyDirty(false);
@@ -253,6 +257,10 @@ function Initialization({ initial, onComplete }) {
     setStep("proxy");
   }
   async function nextFromSystem() {
+    if (pending) {
+      setStep("proxy");
+      return;
+    }
     await run(async () => {
       const directory = storage.directory.trim();
       if (directory !== storage.location.directory) {
@@ -333,8 +341,8 @@ function Initialization({ initial, onComplete }) {
           <button className="primary" disabled={busy || !mirrorChoice || Boolean(connectionError)} onClick={() => install(mirrorChoice)}>{tr("使用所选软件源并开始安装")}</button></section>}
         {error && <p className="initialization-notice" role="alert"><SafetyMessage message={error} /></p>}
         <footer className="initialization-actions">
-          {step === "system" ? <span /> : <button className="text-button" disabled={busy} onClick={back}><ChevronLeft size={16} />{tr("上一步")}</button>}
-          {step === "system" && <button className="primary" disabled={busy || !storage?.directory.trim() || (storage.location.missing && storage.directory.trim() === storage.location.directory) || choice === undefined || !validGuestChoice(choice) || Boolean(connectionError)} onClick={nextFromSystem}>{submitting && <LoaderCircle size={16} className="spin" />}{tr("下一步：配置代理")}</button>}
+          {step === "system" && !pending ? <span /> : <button className="text-button" disabled={busy} onClick={back}><ChevronLeft size={16} />{tr("上一步")}</button>}
+          {step === "system" && <button className="primary" disabled={busy || (!pending && (!storage?.directory.trim() || (storage.location.missing && storage.directory.trim() === storage.location.directory))) || choice === undefined || !validGuestChoice(choice) || Boolean(connectionError)} onClick={nextFromSystem}>{submitting && <LoaderCircle size={16} className="spin" />}{tr("下一步：配置代理")}</button>}
           {step === "proxy" && (
             <div className="initialization-proxy-cta">
               {proxyFooterHint && (

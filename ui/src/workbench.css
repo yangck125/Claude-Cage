@@ -384,8 +384,15 @@
 }
 
 .workbench-shell .workspace-sidebar:not(.plugin-sidebar) { padding-inline: 8px; border: 0; }
-.workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; }
+.workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; transition: padding 180ms var(--ease-out); }
 .workbench-shell .sidebar-brand { font-size: .97rem; gap: 7px; font-weight: 580; }
+.workbench-shell .sidebar-brand span {
+  max-width: 72px;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 1;
+  transition: max-width 180ms var(--ease-out), opacity 120ms var(--ease-out);
+}
 .workbench-shell .sidebar-brand img { width: 17px; height: 17px; }
 .sidebar-search {
   display: flex;
@@ -426,6 +433,7 @@
   font-size: .88rem;
   gap: 9px;
   color: color-mix(in srgb, var(--sidebar-ink) 83%, var(--frame));
+  transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
 }
 .workbench-shell .sidebar-link > svg { width: 15px; height: 15px; stroke-width: 1.7; color: var(--quiet); }
 .workbench-shell .sidebar-top .ssh-navigation {
@@ -442,6 +450,7 @@
   color: var(--sidebar-ink);
   font-size: .86rem;
   font-weight: 520;
+  transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out);
 }
 .workbench-shell .sidebar-top .ssh-navigation:is(:hover, [aria-expanded="true"]) { background: var(--wash); }
 .ssh-navigation svg { flex: none; color: var(--quiet); }
@@ -466,7 +475,12 @@
   font-size: 13px;
   font-weight: 400;
 }
-.workbench-shell .project-disclosure { gap: 8px; padding: 5px 9px; min-height: 30px; }
+.workbench-shell .project-disclosure {
+  gap: 8px;
+  padding: 5px 9px;
+  min-height: 30px;
+  transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
+}
 .workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
 .workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
 .terminal-strip .is-dragging .strip-item[data-dragging],
@@ -548,18 +562,58 @@
 .workbench-shell .sidebar-tab .sidebar-more { background: transparent; color: var(--quiet); }
 .workbench-shell .sidebar-tab .sidebar-more:hover { background: var(--wash); }
 .workbench-shell .sidebar-tab > button:first-child { padding-inline-end: 27px; }
+.workbench-shell .sidebar-tab > button[role="tab"] {
+  transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
+}
 .workbench-shell .sidebar-bottom { gap: 2px; padding: 6px 0; }
-.workbench-shell .account-trigger { padding: 6px 8px; gap: 8px; }
+.workbench-shell .account-trigger {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr) 15px;
+  padding: 6px 8px;
+  column-gap: 8px;
+  transition: grid-template-columns 180ms var(--ease-out), padding 180ms var(--ease-out), column-gap 180ms var(--ease-out);
+}
 .workbench-shell .account-trigger .account-avatar { width: 25px; height: 25px; font-size: .83rem; }
-.workbench-shell .account-trigger-name { gap: 1px; }
+.workbench-shell .account-trigger-name {
+  flex: none;
+  min-width: 0;
+  gap: 1px;
+  max-width: none;
+  opacity: 1;
+  overflow: hidden;
+  transition: opacity 120ms var(--ease-out);
+}
 .workbench-shell .account-trigger-name strong { font-size: .86rem; }
+.workbench-shell .account-trigger > svg:last-child {
+  width: 15px;
+  height: 15px;
+  max-width: none;
+  opacity: 1;
+  overflow: hidden;
+  transition: opacity 120ms var(--ease-out);
+}
 
-.workbench-shell[data-narrow-sidebar] .sidebar-top .sidebar-brand span,
-.workbench-shell[data-narrow-sidebar] .account-trigger-name { display: none; }
+.workbench-shell[data-narrow-sidebar] .sidebar-top .sidebar-brand span {
+  max-width: 0;
+  opacity: 0;
+}
+.workbench-shell[data-narrow-sidebar] .account-trigger-name {
+  opacity: 0;
+}
+.workbench-shell[data-narrow-sidebar] .account-trigger > svg:last-child {
+  width: 0;
+  height: 0;
+  max-width: 0;
+  opacity: 0;
+}
 .workbench-shell[data-narrow-sidebar] .sidebar-top { padding-inline: 4px 0; }
 .workbench-shell[data-narrow-sidebar] .sidebar-top .ssh-navigation { padding-inline: 3px; gap: 4px; }
-.workbench-shell[data-narrow-sidebar] .sidebar-footer-actions { gap: 2px; }
-.workbench-shell[data-narrow-sidebar] .account-trigger { padding-inline: 4px; gap: 3px; justify-content: flex-start; }
+.workbench-shell[data-narrow-sidebar] .account-trigger {
+  width: 100%;
+  grid-template-columns: 25px 0 0;
+  padding-inline: 0;
+  column-gap: 0;
+}
 .workbench-shell[data-narrow-sidebar] .project-disclosure,
 .workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-link { padding-inline: 4px; gap: 5px; }
 .workbench-shell[data-narrow-sidebar] .sidebar-tab > button[role="tab"] { padding-inline: 5px 23px; gap: 5px; }

@@ -382,8 +382,12 @@ export function sameTheme(left, right) {
       Object.entries(valid.terminal || {}).sort(),
     ]);
   };
-  return (
-    canonical(left.lightTheme) === canonical(right.lightTheme) &&
-    canonical(left.darkTheme) === canonical(right.darkTheme)
-  );
+  try {
+    return (
+      canonical(left?.lightTheme) === canonical(right?.lightTheme) &&
+      canonical(left?.darkTheme) === canonical(right?.darkTheme)
+    );
+  } catch {
+    return false;
+  }
 }

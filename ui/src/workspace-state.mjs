@@ -170,13 +170,15 @@ export function shellTabLabels(tabs, saved) {
   const number = tab => Number(/^(?:终端|Terminal)\s*(\d+)$/i.exec(tab.title)?.[1] || 0);
   for (const tab of shells.sort((a, b) => number(a) - number(b))) {
     const custom = saved[tab.id]?.title;
+    const hasCustom = Boolean(custom && custom !== "Terminal");
     let title = custom;
-    if ((!custom || custom === "Terminal") && number(tab)) {
+    if (!hasCustom && number(tab)) {
       const index = (counts.get(tab.workspace) || 0) + 1;
       counts.set(tab.workspace, index);
       title = index === 1 ? "Terminal" : "Terminal " + index;
     }
-    if (tab.claudeName || title) labels[tab.id] = { ...saved[tab.id], title: tab.claudeName || title };
+    const resolved = hasCustom ? custom : tab.claudeName || title;
+    if (resolved) labels[tab.id] = { ...saved[tab.id], title: resolved };
   }
   return labels;
 }
@@ -203,10 +205,11 @@ export function focusTab(layout, id) {
 }
 
 export function splitTab(layout, tabs, id, side) {
-  if (!tabs.some(tab => tab.id === id)) return layout;
+  const splittable = tab => tab.kind !== "browser-settings";
+  if (!tabs.some(tab => tab.id === id && splittable(tab))) return layout;
   const opposite = layout.side === side ? layout.other : layout.active;
-  const other = [opposite, layout.other, layout.active, ...tabs.map(tab => tab.id)]
-    .find(candidate => candidate !== id && tabs.some(tab => tab.id === candidate));
+  const other = [opposite, layout.other, layout.active, ...tabs.filter(splittable).map(tab => tab.id)]
+    .find(candidate => candidate !== id && tabs.some(tab => tab.id === candidate && splittable(tab)));
   return other ? { active: id, other, side } : layout;
 }
 

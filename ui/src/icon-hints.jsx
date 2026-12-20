@@ -84,6 +84,7 @@ export function IconHints() {
         hide();
         if (!event.buttons) hoverTimer = setTimeout(() => show(element), 400);
       } else if (element) show(element);
+      else hide();
     }
     function out(event) {
       if (event.pointerType === "touch" || !hovering || hovering.contains(event.relatedTarget)) return;

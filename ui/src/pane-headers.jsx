@@ -114,6 +114,7 @@ export function BrowserHeader({ vault, onManageVault, tab, tabs, metadata, ready
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [toolsOpen]);
   const menuKey = event => {
+    if (!toolsOpen || !toolsMenu.current?.contains(event.target)) return;
     if (event.key === "Tab") {
       setTimeout(() => {
         if (!toolsMenu.current?.contains(document.activeElement) && document.activeElement !== toolsTrigger.current) setToolsOpen(false);
@@ -202,7 +203,12 @@ export function BrowserHeader({ vault, onManageVault, tab, tabs, metadata, ready
       <BrowserFavorites current={tab} shortcuts={focused} ready={ready && !busy} onOpen={onOpen} />
       <BrowserDownloads downloads={downloads} ready={ready && !busy} onStatus={onStatus} />
       <button className="icon-button browser-more-trigger" aria-label={tr("浏览器菜单")} title={tr("浏览器菜单")}
-        ref={toolsTrigger} aria-haspopup="menu"
+        ref={node => {
+          toolsTrigger.current = node;
+          if (vertical && triggerRef) triggerRef.current = node;
+        }}
+        data-terminal-location={vertical ? location : undefined}
+        aria-haspopup="menu"
         aria-expanded={toolsOpen} aria-controls={`browser-menu-${tab.id}`}
         onKeyDown={event => {
           if (event.key === "ArrowDown") {
@@ -235,7 +241,7 @@ export function BrowserHeader({ vault, onManageVault, tab, tabs, metadata, ready
       <div className="browser-settings-menu-row"><button className="browser-menu-item" role="menuitem" disabled={!ready || busy} onClick={() => onSettings('general')}><Settings size={16} />{tr("设置")}</button></div>
     </div>
     </div>
-    {cookiesOpen && <BrowserCookies key={`${tab.id}:${tab.url}`} tab={tab} onClose={() => { setCookiesOpen(false); toolsTrigger.current?.focus(); }} />}
+    {cookiesOpen && <BrowserCookies key={tab.id} tab={tab} onClose={() => { setCookiesOpen(false); toolsTrigger.current?.focus(); }} />}
     {tab.incognito && <p className="browser-private-note">{tab.login ? tr("本次授权使用独立的无痕会话，授权结束后清理。") : tr("无痕会话 · 关闭全部无痕标签后清理网站数据；下载和主动保存的收藏会保留。")}</p>}
     {menu}
     {busy && <div className="progress-line" />}

@@ -9,10 +9,20 @@ export function usePasswordVault(ready, tab) {
   const [state, setState] = useState(emptyBrowser);
   const refresh = useRef(null), mutation = useRef(0);
   useEffect(() => {
-    let cancelled = false, timer, running = false;
+    let cancelled = false, timer, running = false, pending = false;
+    let pendingWaiters = [];
+    const flushWaiters = () => {
+      const waiters = pendingWaiters;
+      pendingWaiters = [];
+      waiters.forEach(resolve => resolve());
+    };
     setState(emptyBrowser);
     const poll = async () => {
-      if (running || cancelled || !ready) return;
+      if (cancelled || !ready) return;
+      if (running) {
+        pending = true;
+        return new Promise(resolve => { pendingWaiters.push(resolve); });
+      }
       running = true;
       const revision = mutation.current;
       clearTimeout(timer);
@@ -20,15 +30,26 @@ export function usePasswordVault(ready, tab) {
         const value = await api("/vault/browser", { action: "status", tab });
         if (!cancelled && revision === mutation.current) setState({ ...emptyBrowser, ...value, tab });
       } catch (error) {
-        if (!cancelled) setState({ ...emptyBrowser, message: error.message });
+        if (!cancelled && revision === mutation.current) setState({ ...emptyBrowser, message: error.message });
       } finally {
         running = false;
-        if (!cancelled && ready) timer = setTimeout(poll, 2000);
+        if (!cancelled && ready) {
+          if (pending) {
+            pending = false;
+            const waiters = pendingWaiters;
+            pendingWaiters = [];
+            void poll().finally(() => waiters.forEach(resolve => resolve()));
+          } else {
+            timer = setTimeout(poll, 2000);
+          }
+        } else {
+          flushWaiters();
+        }
       }
     };
     refresh.current = poll;
     void poll();
-    return () => { cancelled = true; clearTimeout(timer); refresh.current = null; };
+    return () => { cancelled = true; clearTimeout(timer); refresh.current = null; flushWaiters(); };
   }, [ready, tab]);
   const act = async input => {
     await api("/vault/browser", input);
@@ -91,15 +112,21 @@ export function PasswordVaultSettings({ onConfirm, onDirty }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
   const [search, setSearch] = useState(""), [draft, setDraft] = useState(null);
   const [verify, setVerify] = useState(null), [accountPassword, setAccountPassword] = useState("");
-  const [revealed, setRevealed] = useState(null), [error, setError] = useState(""), [message, setMessage] = useState("");
+  const [revealed, setRevealed] = useState(null), [loadError, setLoadError] = useState(""), [error, setError] = useState(""), [message, setMessage] = useState("");
   const alive = useRef(true);
   const refresh = async () => {
     const data = await api("/vault");
-    if (alive.current) setStore(data);
+    if (alive.current) { setStore(data); setLoadError(""); }
+  };
+  const load = async () => {
+    setLoading(true); setLoadError("");
+    try { await refresh(); }
+    catch (err) { if (alive.current) setLoadError(err.message); }
+    finally { if (alive.current) setLoading(false); }
   };
   useEffect(() => {
     alive.current = true;
-    refresh().catch(error => { if (alive.current) setError(error.message); }).finally(() => { if (alive.current) setLoading(false); });
+    void load();
     const clear = () => { setRevealed(null); setAccountPassword(""); };
     window.addEventListener("blur", clear);
     document.addEventListener("visibilitychange", clear);
@@ -128,18 +155,22 @@ export function PasswordVaultSettings({ onConfirm, onDirty }) {
   const entries = store.entries.filter(entry => `${entry.origin} ${entry.username}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="vault-settings">
     <div className="section-title"><h3>{tr("密码保险箱")}</h3><p>{tr("账号密码加密保存在这台设备，随 Cage 一起解锁和锁定。")}</p></div>
+    {loadError && <div className="account-error" role="alert">
+      <p>{tr(loadError)}</p>
+      <div className="vault-actions"><button type="button" disabled={loading || busy} onClick={() => void load()}>{tr("重试读取")}</button></div>
+    </div>}
     {error && <p className="account-error" role="alert">{tr(error)}</p>}
     {message && <p role="status">{message}</p>}
     <div className="vault-toolbar"><label className="vault-search"><span><Search size={14} />{tr("搜索网站或账号")}</span>
       <input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
-      <button disabled={busy || Boolean(draft) || loading || Boolean(error && !store.entries.length)} onClick={() => { setDraft(newEntry()); setVerify(null); setRevealed(null); }}><Plus size={15} />{tr("添加密码")}</button></div>
+      <button disabled={busy || Boolean(draft) || loading || Boolean(loadError)} onClick={() => { setError(""); setDraft(newEntry()); setVerify(null); setRevealed(null); }}><Plus size={15} />{tr("添加密码")}</button></div>
     {draft && <form className="vault-editor" onSubmit={event => { event.preventDefault(); void run({ action: "save", entry: draft }, tr("密码记录已保存")); }}>
       <h4>{draft.id ? tr("编辑密码") : tr("添加密码")}</h4>
       <fieldset disabled={busy}>
         <label>{tr("网站地址")}<input type="url" required autoFocus placeholder="https://mail.example.com" value={draft.origin} onChange={event => setDraft({ ...draft, origin: event.target.value })} /></label>
         <label>{tr("账号或邮箱")}<input autoComplete="off" maxLength={1024} value={draft.username} onChange={event => setDraft({ ...draft, username: event.target.value })} /></label>
         <label>{draft.id ? tr("新密码（留空保留原密码）") : tr("网站密码")}<input type="password" autoComplete="new-password" required={!draft.id} maxLength={8192} value={draft.password || ""} onChange={event => setDraft({ ...draft, password: event.target.value })} /></label>
-        <div className="vault-actions"><button className="primary" type="submit">{tr("保存记录")}</button><button type="button" onClick={() => setDraft(null)}>{tr("取消")}</button></div>
+        <div className="vault-actions"><button className="primary" type="submit">{tr("保存记录")}</button><button type="button" onClick={() => { setDraft(null); setError(""); }}>{tr("取消")}</button></div>
       </fieldset>
     </form>}
     {loading ? <p>{tr("正在读取密码保险箱…")}</p> : !entries.length ? <div className="vault-empty"><KeyRound size={24} /><p>{search ? tr("没有找到匹配的账号") : tr("还没有保存密码")}</p><small>{tr("网页登录后可以确认保存，也可以手动添加。")}</small></div> :
@@ -178,7 +209,7 @@ export function PasswordVaultSettings({ onConfirm, onDirty }) {
                 aria-label={tr("编辑")}
                 title={tr("编辑")}
                 disabled={busy || Boolean(draft)}
-                onClick={() => { setDraft({ ...entry, password: "" }); setVerify(null); setRevealed(null); }}
+                onClick={() => { setError(""); setDraft({ ...entry, password: "" }); setVerify(null); setRevealed(null); }}
               >
                 <Pencil size={14} />
               </button>
@@ -201,7 +232,7 @@ export function PasswordVaultSettings({ onConfirm, onDirty }) {
             </label>
             <div className="vault-inline-verify-actions">
               <button className="primary" disabled={busy} type="submit">{verify.mode === "copy" ? tr("验证并复制") : tr("验证并查看")}</button>
-              <button type="button" disabled={busy} onClick={() => { setVerify(null); setAccountPassword(""); }}>{tr("取消验证")}</button>
+              <button type="button" disabled={busy} onClick={() => { setVerify(null); setAccountPassword(""); setError(""); }}>{tr("取消验证")}</button>
             </div>
           </form>}
           {revealed?.id === entry.id && <div className="vault-revealed">

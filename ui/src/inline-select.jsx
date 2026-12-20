@@ -55,7 +55,11 @@ export function InlineSelect({
     control,
     list,
     filtered.length,
+    () => setOpen(false),
   );
+  useEffect(() => {
+    if (disabled) setOpen(false);
+  }, [disabled]);
   useEffect(() => {
     if (visible && active >= 0) {
       const row = list.current.querySelector(`[data-index="${active}"]`);
@@ -73,13 +77,28 @@ export function InlineSelect({
     if (!open) return;
     const outside = (event) => {
       if (
-        !root.current.contains(event.target) &&
+        !root.current?.contains(event.target) &&
         !list.current?.contains(event.target)
-      )
+      ) {
+        if (
+          event.type === "pointerdown" &&
+          event.target instanceof Element &&
+          event.target.classList.contains("modal-scrim")
+        ) {
+          event.preventDefault();
+        }
         setOpen(false);
+      }
     };
+    const closeModal = () => setOpen(false);
+    document.addEventListener("pointerdown", outside, true);
     document.addEventListener("click", outside, true);
-    return () => document.removeEventListener("click", outside, true);
+    document.addEventListener("cage-close-modal", closeModal);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("click", outside, true);
+      document.removeEventListener("cage-close-modal", closeModal);
+    };
   }, [open]);
   const show = (next = selected?.value ?? null) => {
     if (!open) onOpen?.();
@@ -97,10 +116,12 @@ export function InlineSelect({
     if (event.nativeEvent.isComposing) return;
     if (key === "Tab") {
       setOpen(false);
-    } else if (key === "Escape" && open) {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
+    } else if (key === "Escape") {
+      if (visible) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      if (open) setOpen(false);
     } else if (key === "Enter" || (!editable && key === " ")) {
       if (editable && (!visible || active < 0)) return;
       event.preventDefault();
@@ -123,8 +144,15 @@ export function InlineSelect({
                 enabled.length - 1,
                 Math.max(0, index + (key === "ArrowUp" ? -1 : 1)),
               );
-      if (!visible && selected && key.startsWith("Arrow"))
-        next = enabled.indexOf(selected);
+      if (!visible && selected && key.startsWith("Arrow")) {
+        const selectedIndex = enabled.indexOf(selected);
+        next =
+          selectedIndex >= 0
+            ? selectedIndex
+            : key === "ArrowUp"
+              ? enabled.length - 1
+              : 0;
+      }
       show(enabled[next]?.value ?? null);
     }
   };

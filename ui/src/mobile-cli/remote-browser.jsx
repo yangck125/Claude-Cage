@@ -28,6 +28,9 @@ function AddressBar({frame, goToAddress, onNotice}) {
   const wrapRef = useRef(null);
   const lastLoaded = useRef(0);
   const current = frame?.url === "about:blank" ? "" : frame?.url || "";
+  const lastURL = useRef(current);
+  const onNoticeRef = useRef(onNotice);
+  onNoticeRef.current = onNotice;
 
   const loadSources = async () => {
     const now = Date.now();
@@ -44,13 +47,30 @@ function AddressBar({frame, goToAddress, onNotice}) {
   };
 
   useEffect(() => {
+    if (focused) return;
+    if (lastURL.current !== current) {
+      lastURL.current = current;
+      setAddress(null);
+      setInvalid(false);
+      onNoticeRef.current("");
+    }
+  }, [current, focused]);
+
+  useEffect(() => {
     if (!focused) return;
     const dismiss = (event) => {
-      if (!wrapRef.current?.contains(event.target)) setFocused(false);
+      if (!wrapRef.current?.contains(event.target)) {
+        setFocused(false);
+        setAddress(prev => (prev !== null && prev.trim() === current ? null : prev));
+      }
     };
     document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [focused]);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [focused, current]);
 
   const draft = address ?? "";
   const suggestions = useMemo(() => {
@@ -147,8 +167,11 @@ function RemoteKeyboard({frame, busy, send, onClose}) {
   const [draft, setDraft] = useState("");
   const insert = async event => {
     event.preventDefault();
-    if (!draft || !frame.focus || busy || new TextEncoder().encode(draft).length > 8192) return;
-    if (await send({type: "text", focus: frame.focus, text: draft}, frame)) setDraft("");
+    const sent = draft;
+    if (!sent || !frame.focus || busy || new TextEncoder().encode(sent).length > 8192) return;
+    if (await send({type: "text", focus: frame.focus, text: sent}, frame)) {
+      setDraft(prev => prev === sent ? "" : prev.startsWith(sent) ? prev.slice(sent.length) : prev);
+    }
   };
   const tooLong = new TextEncoder().encode(draft).length > 8192;
   return <form className="remote-keyboard" onSubmit={insert}>
@@ -298,12 +321,14 @@ export function RemoteDisplay({visible, onBack, onReopen, id, tool, start, initi
       items,
       signal: controller.signal,
       onUpdate: next => {
-        if (photoAbort.current === controller) setPhotoUpload(next);
+        if (photoAbort.current === controller && !controller.signal.aborted) setPhotoUpload(next);
       },
     });
-    if (photoAbort.current === controller) photoAbort.current = null;
     if (result.completed > 0) controls.current?.nudge?.();
-    if (!result.error) setPhotoUpload(null);
+    if (photoAbort.current === controller) {
+      photoAbort.current = null;
+      if (!result.error) setPhotoUpload(null);
+    }
   };
   const onPickPhotos = event => {
     const files = Array.from(event.currentTarget.files || []).filter(file => !file.type || file.type.startsWith("image/")).slice(0, 10);
@@ -369,10 +394,13 @@ export function RemoteDisplay({visible, onBack, onReopen, id, tool, start, initi
     const input = {x:location.x, y:location.y, dx:delta(event.deltaX), dy:delta(event.deltaY)};
     controls.current.scroll(frame, input);
   };
+  const addressContent = !desktop && frame && (showAddress
+    ? <AddressBar frame={frame} goToAddress={async url => {const opened = await controls.current.navigate(url); if (opened) { setFavorites(false); setHistoryOpen(false); } return opened;}} onNotice={setAddressNotice} />
+    : hostname && hostname !== "claude.ai" ? <span className="remote-domain" title={hostname}><Globe2 size={14} />{hostname}</span> : null);
   return <section className="remote-browser" aria-label={name}>
-    {!desktop && addressSlot && frame && (showAddress
-      ? createPortal(<AddressBar frame={frame} goToAddress={async url => {const opened = await controls.current.navigate(url); if (opened) { setFavorites(false); setHistoryOpen(false); } return opened;}} onNotice={setAddressNotice} />, addressSlot)
-      : hostname && hostname !== "claude.ai" && createPortal(<span className="remote-domain" title={hostname}><Globe2 size={14} />{hostname}</span>, addressSlot))}
+    {addressContent && (addressSlot
+      ? createPortal(addressContent, addressSlot)
+      : <div className="chat-header chat-header--bar">{addressContent}</div>)}
     {frame && state.homeNotice && <p className="remote-home-note" role="status">{state.homeNotice}</p>}
     {frame && showAddress && addressNotice && <p className="remote-note" role="alert">{addressNotice}</p>}
     <div ref={stage} className={frame && !overlayOpen ? "remote-stage interactive" : "remote-stage"} onPointerDown={down} onPointerMove={move} onPointerUp={up}
@@ -411,7 +439,7 @@ export function RemoteDisplay({visible, onBack, onReopen, id, tool, start, initi
           )}
         </div>
         {photoUpload.active ? (
-          <button type="button" className="action" onClick={() => { photoAbort.current?.abort(); setPhotoUpload(null); }}>{mobileText("取消")}</button>
+          <button type="button" className="action" onClick={() => { photoAbort.current?.abort(); photoAbort.current = null; setPhotoUpload(null); }}>{mobileText("取消")}</button>
         ) : (
           <>
             {photoUpload.remaining?.length > 0 && (

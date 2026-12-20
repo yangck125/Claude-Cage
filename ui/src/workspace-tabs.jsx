@@ -18,7 +18,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { tabName } from "./workspace-state.mjs";
+import { dropAfter, moveItem, tabName } from "./workspace-state.mjs";
 import { AgentIcon } from "./agent-icon";
 import claudeLogo from "./claude-logo.svg";
 import { showClaudeIcon } from "./shell-sessions.mjs";
@@ -160,12 +160,20 @@ export function WorkspaceTabs({
       }
       return;
     }
+    if (!onReorder) return;
     const over = document.elementFromPoint(clientX, clientY);
     if (!list.current?.contains(over)) return;
     if (horizontal) onReorder(current.id, null, current.order);
     else {
-      const target = over?.closest("[data-tab-id]")?.dataset.tabId;
-      if (target && target !== current.id) onReorder(current.id, target);
+      const targetRow = over?.closest("[data-tab-id]");
+      const target = targetRow?.dataset.tabId;
+      if (target && target !== current.id &&
+          Boolean(saved[target]?.pinned) === Boolean(saved[current.id]?.pinned)) {
+        const after = dropAfter(targetRow, clientY);
+        const ids = tabs.map(tab => tab.id);
+        const order = moveItem(ids, current.id, target, after);
+        if (order !== ids) onReorder(current.id, target, order);
+      }
     }
   };
   useEffect(() => {

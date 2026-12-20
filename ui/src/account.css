@@ -185,7 +185,10 @@
   object-fit: cover;
 }
 .account-menu-root {
-  display: contents;
+  position: relative;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .account-trigger {
   border: 0;
@@ -199,6 +202,8 @@
   border-radius: 9px;
   color: var(--ink);
   text-align: left;
+  width: 100%;
+  overflow: hidden;
 }
 .account-trigger:hover,
 .account-trigger[aria-expanded="true"] {
@@ -223,16 +228,31 @@
   color: var(--muted);
 }
 .account-menu {
-  order: -1;
-  flex: 0 0 100%;
-  max-height: min(40vh, 240px);
-  overflow-y: auto;
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: min(202px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  overflow: visible;
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: var(--radius-menu, 12px);
   background: var(--paper);
   box-shadow: var(--shadow-md);
   animation: popover-in 140ms var(--ease-out, ease-out);
+}
+.account-menu::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--paper);
+  border-inline-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  transform: rotate(45deg);
 }
 .account-menu-label {
   padding: 7px 10px 5px;

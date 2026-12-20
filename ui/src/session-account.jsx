@@ -13,7 +13,34 @@ export function SessionAccount({ id, request, onChanged, compact = false, inline
   const [target,setTarget]=useState(""), [confirmed,setConfirmed]=useState(false), [continueTask,setContinueTask]=useState(false);
   const pending=useRef(null), current=useRef({request,onChanged}), root=useRef(null); current.current={request,onChanged};
   const terminalID=useRef(null);
+  const seqRef=useRef(0);
+  const busyRef=useRef(false);
+  const mountedRef=useRef(true);
   const path="/sessions/"+id+"/account";
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      seqRef.current++;
+    };
+  }, []);
+  useEffect(() => {
+    terminalID.current = null;
+    pending.current = null;
+    setConfirmed(false);
+    setError("");
+    seqRef.current++;
+  }, [id]);
+  useEffect(() => {
+    pending.current = null;
+    setConfirmed(false);
+  }, [target]);
+  useEffect(() => {
+    pending.current = null;
+  }, [view?.source_id]);
+  useEffect(() => {
+    setError("");
+  }, [open]);
   useEffect(() => {
     if (!inline || !open) return;
     const dismiss = (event) => {
@@ -32,25 +59,41 @@ export function SessionAccount({ id, request, onChanged, compact = false, inline
   useEffect(() => {
     let live=true,timer;
     const load=async()=>{
-      try {
-        const result=await current.current.request(path,{body:{action:"inspect"}});
-        if(live) {
-          setView(result); setTarget(previous=>result.candidates.some(a=>a.id===previous)?previous:(result.candidates[0]?.id || ""));
-          const next=result.session.desktop_terminal_id;
-          if(terminalID.current && next && next!==terminalID.current)current.current.onChanged?.(result.session);
-          terminalID.current=next;
-        }
-      } catch(e) { if(live && open) setError(e.message); }
-      if(live) timer=setTimeout(load,open?2000:10000);
+      if(!busyRef.current) {
+        const seq=++seqRef.current;
+        try {
+          const result=await current.current.request(path,{body:{action:"inspect"}});
+          if(live && mountedRef.current && !busyRef.current && seq===seqRef.current) {
+            setView(result);
+            setError("");
+            setTarget(previous=>result.candidates.some(a=>a.id===previous)?previous:(result.candidates[0]?.id || ""));
+            const next=result.session.desktop_terminal_id;
+            if(terminalID.current && next && next!==terminalID.current)current.current.onChanged?.(result.session);
+            terminalID.current=next;
+          }
+        } catch(e) { if(live && mountedRef.current && !busyRef.current && open && seq===seqRef.current) setError(e.message); }
+      }
+      if(live && mountedRef.current) timer=setTimeout(load,open?2000:10000);
     };
     void load(); return()=>{live=false;clearTimeout(timer);};
   },[id,path,open]);
   const change=async(body)=>{
-    if(busy)return; setBusy(true);setError("");
+    if(busyRef.current)return;
+    busyRef.current=true; setBusy(true); setError("");
+    const seq=++seqRef.current;
     try {
-      const result=await current.current.request(path,{body}); setView(result);current.current.onChanged?.(result.session);
-      if(body.action==="switch") {pending.current=null;setConfirmed(false);}
-    } catch(e){setError(e.message);} finally{setBusy(false);}
+      const result=await current.current.request(path,{body});
+      if(mountedRef.current && seq===seqRef.current) {
+        setView(result);
+        if(Array.isArray(result.candidates)) {
+          setTarget(previous=>result.candidates.some(a=>a.id===previous)?previous:(result.candidates[0]?.id || ""));
+        }
+        terminalID.current=result.session.desktop_terminal_id;
+        current.current.onChanged?.(result.session);
+        if(body.action==="switch") {pending.current=null;setConfirmed(false);}
+      }
+    } catch(e){ if(mountedRef.current && seq===seqRef.current) setError(e.message); }
+    finally{ busyRef.current=false; if(mountedRef.current) setBusy(false); }
   };
   if(!view) {
     if(!defaultOpen)return null;

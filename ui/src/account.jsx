@@ -1,11 +1,13 @@
 import React, {
   createContext,
+  useLayoutEffect,
   useContext,
   useEffect,
   useId,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   Pencil,
   Check,
@@ -46,33 +48,62 @@ export function AccountProvider({ children }) {
   const [deviceNotice, setDeviceNotice] = useState("");
   const [recovery, setRecovery] = useState(null);
   const sequence = useRef(0);
+  const mutationSequence = useRef(0);
+  const inFlightMutations = useRef(0);
+  const mounted = useRef(true);
   const reconnectRef = useRef(null);
-  const refresh = async () => {
+  const refresh = async (background = false) => {
+    if (background && inFlightMutations.current > 0) return;
+    const mutationAtStart = mutationSequence.current;
     const current = ++sequence.current;
     try {
       const value = await api("/account");
-      if (sequence.current === current) {
+      if (
+        mounted.current &&
+        inFlightMutations.current === 0 &&
+        mutationSequence.current === mutationAtStart &&
+        sequence.current === current
+      ) {
         setAccount(value);
         setError("");
       }
       return value;
     } catch (e) {
-      if (sequence.current === current) setError(e.message);
+      if (
+        mounted.current &&
+        inFlightMutations.current === 0 &&
+        mutationSequence.current === mutationAtStart &&
+        sequence.current === current
+      ) {
+        setError(e.message);
+      }
       throw e;
     }
   };
   const act = async (action, input = {}) => {
-    const current = ++sequence.current;
-    const value = await api(`/account/${action}`, input);
-    const { recovery_key: recoveryKey, ...view } = value;
-    if (recoveryKey) {
-      // A status read started during this write must not replace its result or
-      // discard the only response containing the newly generated secret.
-      ++sequence.current;
-      setRecovery({ key: recoveryKey, binding: view.device_binding, username: view.username, reset: action === "recovery-reset" });
-      setAccount(view);
-    } else if (action !== "logout" && sequence.current === current) setAccount(view);
-    return value;
+    inFlightMutations.current++;
+    const currentMutation = ++mutationSequence.current;
+    ++sequence.current;
+    try {
+      const value = await api(`/account/${action}`, input);
+      if (!mounted.current) return value;
+      const { recovery_key: recoveryKey, ...view } = value;
+      if (recoveryKey) {
+        // A status read started during this write must not replace its result or
+        // discard the only response containing the newly generated secret.
+        ++sequence.current;
+        setRecovery({ key: recoveryKey, binding: view.device_binding, username: view.username, reset: action === "recovery-reset" });
+        setAccount(view);
+        setError("");
+      } else if (action !== "logout" && mutationSequence.current === currentMutation) {
+        ++sequence.current;
+        setAccount(view);
+        setError("");
+      }
+      return value;
+    } finally {
+      inFlightMutations.current--;
+    }
   };
   useEffect(() => {
     if (recovery && account && (recovery.binding !== account.device_binding || (!recovery.reset && !account.unlocked))) setRecovery(null);
@@ -98,11 +129,12 @@ export function AccountProvider({ children }) {
     }
   };
   useEffect(() => {
+    mounted.current = true;
     let live = true,
       timer;
     const poll = async () => {
       try {
-        await refresh();
+        await refresh(true);
       } catch {
         /* Keep the last state while disconnected. */
       }
@@ -130,6 +162,7 @@ export function AccountProvider({ children }) {
     void bootstrap().catch(() => {});
     window.addEventListener("cage-account-locked", locked);
     return () => {
+      mounted.current = false;
       live = false;
       sequence.current++;
       clearTimeout(timer);
@@ -220,7 +253,7 @@ export function AccountGate({ children }) {
     finally { setBusy(false); }
   };
   useEffect(() => {
-    if (account?.unlocked) { trustedAttempt.current = false; setRememberLogin(null); return; }
+    if (account?.unlocked) { trustedAttempt.current = false; automaticAttempt.current = ""; setRememberLogin(null); return; }
     if (!account || !localDesktop() || trustedAttempt.current || account.require_authentication) return;
     if (!(account.trusted_local || account.trusted_login)) return;
     trustedAttempt.current = true;
@@ -566,13 +599,40 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
   }, [deviceNotice]);
   const [open, setOpen] = useState(false);
   const root = useRef();
+  const menu = useRef();
+  const [menuPosition, setMenuPosition] = useState(null);
+  useLayoutEffect(() => {
+    if (!open) { setMenuPosition(null); return; }
+    const place = () => {
+      const trigger = root.current?.querySelector(".account-trigger");
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = 202;
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
+      const menuHeight = 190;
+      const above = rect.top - menuHeight - 8 >= 12;
+      setMenuPosition(above
+        ? { left: `${left}px`, bottom: `${window.innerHeight - rect.top + 8}px`, top: "auto" }
+        : { left: `${left}px`, top: `${Math.min(rect.bottom + 8, window.innerHeight - 12)}px`, bottom: "auto" });
+    };
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
+  const menuPlaced = Boolean(menuPosition);
   useEffect(() => {
-    if (!open) return;
-    root.current.querySelector('[role="menuitem"]').focus();
+    if (!open || !menuPlaced) return;
+    menu.current?.querySelector('[role="menuitem"]')?.focus();
     const dismiss = (event) => {
       if (
         event.key === "Escape" ||
-        (event.type === "click" && !root.current?.contains(event.target))
+        (event.type === "click" &&
+          !root.current?.contains(event.target) &&
+          !menu.current?.contains(event.target))
       ) {
         if (event.key === "Escape") root.current?.querySelector(".account-trigger")?.focus();
         setOpen(false);
@@ -584,7 +644,7 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
       window.removeEventListener("click", dismiss);
       window.removeEventListener("keydown", dismiss);
     };
-  }, [open]);
+  }, [open, menuPlaced]);
   const perform = async (action) => {
     setOpen(false);
     if (
@@ -609,7 +669,7 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
         aria-label={tr("账户菜单，{0}", (account.username))}
         aria-expanded={open}
         aria-haspopup="menu"
-        onClick={() => setOpen(!open)}
+        onClick={() => setOpen(value => !value)}
       >
         <AccountAvatar account={account} />
         <span className="account-trigger-name">
@@ -618,8 +678,10 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
         </span>
         <ChevronDown size={15} />
       </button>
-      {open && (
+      {open && menuPosition && createPortal(
         <div className="account-menu" role="menu" aria-label={isRemoteClient() ? tr("云端账户菜单") : tr("本地账户菜单")}
+          ref={menu}
+          style={menuPosition}
           onKeyDown={(event) => {
             if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
             event.preventDefault();
@@ -655,7 +717,8 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
             <LogOut size={16} />
             {tr("退出账户")}
           </button></>}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

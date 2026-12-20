@@ -100,6 +100,8 @@ export function HostApprovalModal({ item, queueCount = 1, submitting = false, er
   const denyRef = useRef(null);
   const respondRef = useRef(onRespond);
   respondRef.current = onRespond;
+  const submittingRef = useRef(submitting);
+  submittingRef.current = submitting;
   const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
   const [allowReady, setAllowReady] = useState(false);
@@ -127,17 +129,17 @@ export function HostApprovalModal({ item, queueCount = 1, submitting = false, er
     denyRef.current?.focus();
     const onKeyDown = (event) => {
       if (!panelRef.current) return;
-      if ([...document.querySelectorAll('[role="dialog"]')].at(-1) !== panelRef.current) return;
+      if ([...document.querySelectorAll('[data-host-approval-modal] [role="dialog"]')].at(-1) !== panelRef.current) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        respondRef.current?.("deny");
+        if (!submittingRef.current) respondRef.current?.("deny");
         return;
       }
       if (event.key === "Tab") {
         const nodes = [
           ...panelRef.current.querySelectorAll(
-            'button:not([disabled]),[tabindex]:not([tabindex="-1"])',
+            'button:not(:disabled),[tabindex]:not([tabindex="-1"])',
           ),
         ].filter((node) => node.offsetParent !== null);
         if (!nodes.length) return;
@@ -172,7 +174,7 @@ export function HostApprovalModal({ item, queueCount = 1, submitting = false, er
     : [];
 
   return (
-    <div className="host-approval-scrim">
+    <div className="host-approval-scrim" data-host-approval-modal="true">
       <section
         ref={panelRef}
         className="host-approval-modal"
@@ -340,6 +342,15 @@ export function HostApprovalOverlay({ connectionKey }) {
   const [submittingId, setSubmittingId] = useState("");
   const [error, setError] = useState("");
   const focusedIdsRef = useRef(new Set());
+  const submittingIdRef = useRef("");
+  const activeIdRef = useRef("");
+
+  const active = queue[0];
+  activeIdRef.current = active?.id || "";
+
+  useEffect(() => {
+    setError("");
+  }, [active?.id]);
 
   useEffect(() => {
     if (!nativeAvailable()) return;
@@ -376,6 +387,7 @@ export function HostApprovalOverlay({ connectionKey }) {
         }
         if (!payload?.id) return;
         setQueue((prev) => removeApprovalFromQueue(prev, payload.id));
+        if (submittingIdRef.current === payload.id) submittingIdRef.current = "";
         setSubmittingId((cur) => (cur === payload.id ? "" : cur));
       });
       stream.addEventListener("error", () => {
@@ -387,30 +399,35 @@ export function HostApprovalOverlay({ connectionKey }) {
 
     return () => {
       for (const stream of streams) stream.close();
+      submittingIdRef.current = "";
+      activeIdRef.current = "";
       setQueue([]);
       setSubmittingId("");
       setError("");
     };
   }, [connectionKey]);
 
-  const active = queue[0];
   if (!active) return null;
 
   const respond = async (scope) => {
-    if (submittingId === active.id) return;
-    setSubmittingId(active.id);
+    const id = active.id;
+    const respondPath = active.respondPath;
+    if (submittingIdRef.current === id) return;
+    submittingIdRef.current = id;
+    setSubmittingId(id);
     setError("");
     try {
-      await api(active.respondPath, { scope });
-      setQueue((prev) => removeApprovalFromQueue(prev, active.id));
+      await api(respondPath, { scope });
+      setQueue((prev) => removeApprovalFromQueue(prev, id));
     } catch (err) {
       if (err?.status === 404) {
-        setQueue((prev) => removeApprovalFromQueue(prev, active.id));
-      } else {
+        setQueue((prev) => removeApprovalFromQueue(prev, id));
+      } else if (activeIdRef.current === id) {
         setError(err?.message || "");
       }
     } finally {
-      setSubmittingId("");
+      if (submittingIdRef.current === id) submittingIdRef.current = "";
+      setSubmittingId((cur) => (cur === id ? "" : cur));
     }
   };
 

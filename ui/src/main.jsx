@@ -153,8 +153,13 @@ function App() {
   const [pluginSidebar, setPluginSidebar] = useState(false);
   // pluginView is the plugin page open in the workspace: "<plugin>/<view id>".
   const [pluginView, setPluginView] = useState("");
-  // floatingPluginViews holds open floating plugin view keys in z-order (last is topmost).
+  // floatingPluginViews holds open keys in stable DOM order (to avoid reloading
+  // iframes on focus); floatingZOrder holds z-order (last is topmost).
   const [floatingPluginViews, setFloatingPluginViews] = useState([]);
+  const [floatingZOrder, setFloatingZOrder] = useState([]);
+  const appMounted = useRef(true);
+  const stoppingDefaultDesktop = useRef(false);
+  useEffect(() => () => { appMounted.current = false; }, []);
   const [tailnetLogin, setTailnetLogin] = useState(null);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const [defaultDesktopRunning, setDefaultDesktopRunning] = useState(false);
@@ -206,6 +211,7 @@ function App() {
     ),
     [sidebarResizing, setSidebarResizing] = useState(false),
     sidebarDrag = useRef(null),
+    sidebarDragRevision = useRef(0),
     [browserTabLayout, setBrowserTabLayout] = useState(
       readLocal(clientStorageKey("cage-browser-tab-layout"), "horizontal"),
     ),
@@ -231,6 +237,8 @@ function App() {
     [details, setDetails] = useState(false),
     [safetyOpen, setSafetyOpen] = useState(false),
     [quitting, setQuitting] = useState(null);
+  // A plugin page may mark its notice as an error, shown in the error color.
+  const notify = useCallback((text, tone) => { setToast(text); setToastTone(tone === "error" ? "error" : ""); }, []);
   // The state keeps the width the user chose. A narrow window only limits
   // what is shown, so the choice comes back when the window grows again.
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
@@ -268,11 +276,8 @@ function App() {
     tabs, scope: layoutScope, tabsScope: terminalTabsScope, ready: status?.ready,
   });
   useEffect(() => {
-    if (layoutStorageError) {
-      setToast(tr("保存失败"));
-      setToastTone("error");
-    }
-  }, [layoutStorageError, tr]);
+    if (layoutStorageError) notify(tr("保存失败"), "error");
+  }, [layoutStorageError, notify, tr]);
 
   const workspaceBox = useRef(null);
   const [dropTarget, setDropTarget] = useState(null);
@@ -332,12 +337,21 @@ function App() {
   useEffect(() => {
     // Preserve the return destination until the last tab's removal is handled,
     // including removals received through events or fallback polling.
-    if (browserWasVisible.current && !tabs.some(tab => tab.kind !== "terminal")) closeBrowser();
-    else if (!browserVisible) viewBeforeBrowser.current = {
+    if (browserWasVisible.current && !tabs.some(tab => tab.kind !== "terminal")) {
+      const survivor = [current, other].find(tab => tab?.kind === "terminal");
+      if (survivor) {
+        browserDismissed.current = true;
+        setBrowserError("");
+        setLayout({ active: survivor.id });
+        setSelectedProject(survivor.workspace);
+      } else {
+        closeBrowser();
+      }
+    } else if (!browserVisible) viewBeforeBrowser.current = {
       layout, home: showHome, desktopOpen, selectedProject,
     };
     browserWasVisible.current = browserVisible;
-  }, [browserVisible, layout, showHome, desktopOpen, selectedProject, tabs]);
+  }, [browserVisible, current, other, layout, showHome, desktopOpen, selectedProject, tabs]);
   const closeBrowser = () => {
     const previous = viewBeforeBrowser.current;
     browserDismissed.current = true;
@@ -370,7 +384,7 @@ function App() {
         if (!cancelled) setBrowser(previous => ({ ...previous, split: result.split }));
       } catch {
         if (!cancelled) {
-          setToast(tabs.some(tab => [leftId, rightId].includes(tab.id) && tab.incognito)
+          notify(tabs.some(tab => [leftId, rightId].includes(tab.id) && tab.incognito)
             ? "无痕标签可与终端分屏；两个网页分屏目前仅支持普通标签。"
             : "无法调整浏览器分屏。请确认环境组件已更新，两个网页属于同一浏览器配置，且客机 Chromium 为 155 或更高版本。");
           setLayout(previous => ({ active: previous.active }));
@@ -386,7 +400,7 @@ function App() {
       const survivor = current || other;
       setLayout({ active: survivor?.id || "" });
       if (!current && survivor && survivor.kind !== "terminal" && status?.ready) {
-        api("/browser/activate", { id: survivor.id }).catch(error => setToast(error.message));
+        api("/browser/activate", { id: survivor.id }).catch(error => notify(error.message));
       }
     }
   }, [layout, other, current, status?.vm_running, status?.ready]);
@@ -430,10 +444,16 @@ function App() {
   const clientConnectionId = currentClient.connection_id || "local";
   useEffect(() => {
     setFloatingPluginViews([]);
+    setFloatingZOrder([]);
   }, [clientConnectionId]);
   const openPluginView = (page) => {
     if (page.floating) {
       setFloatingPluginViews(current =>
+        current.includes(page.key)
+          ? current.filter(key => key !== page.key)
+          : [...current, page.key],
+      );
+      setFloatingZOrder(current =>
         current.includes(page.key)
           ? current.filter(key => key !== page.key)
           : [...current, page.key],
@@ -445,13 +465,14 @@ function App() {
     if (window.matchMedia("(max-width: 520px)").matches) setSidebarCollapsed(true);
   };
   const focusFloatingPluginView = (key) => {
-    setFloatingPluginViews(current => {
+    setFloatingZOrder(current => {
       if (current.at(-1) === key || !current.includes(key)) return current;
       return [...current.filter(item => item !== key), key];
     });
   };
   const closeFloatingPluginView = (key) => {
     setFloatingPluginViews(current => current.filter(item => item !== key));
+    setFloatingZOrder(current => current.filter(item => item !== key));
   };
   // Plugin pages belong to the plugin sidebar: they open from it and close
   // with it. Opening the sidebar alone leaves the workspace as it was.
@@ -472,8 +493,8 @@ function App() {
   const mixedBrowserId = split && !dualBrowser ? webPanes[0]?.id : null;
   useEffect(() => {
     if (status?.ready && mixedBrowserId && mixedBrowserId !== browser.active)
-      api("/browser/activate", { id: mixedBrowserId }).catch(error => setToast(error.message));
-  }, [mixedBrowserId, status?.ready, browser.active]);
+      api("/browser/activate", { id: mixedBrowserId }).catch(error => notify(error.message));
+  }, [mixedBrowserId, status?.ready, browser.active, notify]);
   const accountLogin = useRef("");
   const loginAccount = useRef("");
   const accountBrowserLogin = useRef("");
@@ -491,8 +512,6 @@ function App() {
   useEffect(() => {
     if (finishedLogins) claudeProfiles.load();
   }, [finishedLogins, claudeProfiles.load]);
-  // A plugin page may mark its notice as an error, shown in the error color.
-  const notify = (text, tone) => { setToast(text); setToastTone(tone === "error" ? "error" : ""); };
   const handleDefaultDesktopRemoved = useCallback(() => {
     setDefaultDesktopRunning(false);
     setDefaultDesktopStopped(true);
@@ -559,18 +578,23 @@ function App() {
     }
   };
   const stopDefaultDesktop = async (entry, anchor = null) => {
+    if (stoppingDefaultDesktop.current) return;
     if (!(await confirm({
       title: entry?.label ? tr("关闭 {0}？", desktopTitle(entry)) : "关闭 Claude Desktop？",
       body: "请先保存应用内的工作。浏览器和 Cage 终端会继续运行。",
       confirm: "关闭应用",
       anchor,
     }))) return;
+    if (stoppingDefaultDesktop.current) return;
+    stoppingDefaultDesktop.current = true;
     try {
       let job = await api("/claude-desktop/stop", {});
-      while (job?.running) {
+      while (job?.running && appMounted.current) {
         await new Promise((resolve) => setTimeout(resolve, 500));
+        if (!appMounted.current) return;
         job = await api("/agent/jobs/" + job.id);
       }
+      if (!appMounted.current) return;
       if (job?.error || job?.canceled) throw new Error(job.error || tr("操作已取消"));
       setDefaultDesktopRunning(false);
       setDefaultDesktopStopped(true);
@@ -578,7 +602,9 @@ function App() {
       if (status?.account_desktops_supported) void accountDesktops.refresh(true);
       await refreshStatus.current?.();
     } catch (e) {
-      notify(e.message);
+      if (appMounted.current) notify(e.message);
+    } finally {
+      stoppingDefaultDesktop.current = false;
     }
   };
   const [activeDesktopPane, setActiveDesktopPane] = useState("");
@@ -593,8 +619,8 @@ function App() {
   const audio = useAudioOutput(audioEnabled);
   const mic = useAudioInput(audioEnabled);
   useEffect(() => {
-    if (audio.error) setToast(audio.error);
-  }, [audio.error]);
+    if (audio.error) notify(audio.error);
+  }, [audio.error, notify]);
   const groups = projectGroups(status);
   const projects = groups.map(group => group.workspace);
   const selectedWorkspace = selectedProject || status?.workspace;
@@ -628,9 +654,9 @@ function App() {
     setProjectRefreshing(true);
     try {
       await api("/projects/refresh", {});
-      setToast("项目文件已刷新");
+      notify("项目文件已刷新");
     } catch (error) {
-      setToast(error.message);
+      notify(error.message);
     } finally {
       setProjectRefreshing(false);
     }
@@ -643,14 +669,14 @@ function App() {
     if (!status?.ready || clipboardYielded || !nativeAvailable()) return;
     const clipboard = shareClipboard({
       connect: () => new WebSocket(runtimeSocketURL("/clipboard")), native,
-      onStatus: setToast,
+      onStatus: notify,
       setActive: active => { window.cageSharedClipboardActive = active; },
       isVisible: () => windowVisibleRef.current,
     });
     clipboardRef.current = clipboard;
     window.cageSyncClipboard = () => clipboard.sync();
     return () => { clipboardRef.current = null; clipboard.dispose(); delete window.cageSyncClipboard; };
-  }, [status?.ready, clipboardYielded, clipboardConnection]);
+  }, [status?.ready, clipboardYielded, clipboardConnection, notify]);
   useEffect(() => {
     clipboardRef.current?.setVisible(windowVisible);
   }, [windowVisible]);
@@ -703,8 +729,10 @@ function App() {
           if (focusContent) remote.current?.focus();
         }
       } catch (e) {
-        setBrowserError(e.message);
-        notify(e.message);
+        if (activeRef.current === id) {
+          setBrowserError(e.message);
+          notify(e.message);
+        }
       }
     }
   };
@@ -861,10 +889,18 @@ function App() {
       tabs.find((t) => t.kind !== "terminal");
     return tab ? select(tab.id) : newPage();
   };
+  const findTerminalAnchor = (anchor) => {
+    if (anchor?.isConnected && anchor.dataset.terminalLocation && !anchor.closest("[hidden]")) return anchor;
+    return [...document.querySelectorAll("[data-terminal-location]")].find(
+      (node) => node.isConnected && !node.closest("[hidden]"),
+    ) || null;
+  };
   const newTerminal = (path = workspace, anchor = terminalTrigger.current) => {
     if (!path) { setProjectDialog({}); return; }
+    const target = findTerminalAnchor(anchor);
+    if (!target) return;
     setTerminalChoice((previous) =>
-      previous?.anchor === anchor ? null : { path, anchor },
+      previous?.anchor === target ? null : { path, anchor: target },
     );
   };
   const newSplit = (tab, side, anchor) => {
@@ -992,11 +1028,10 @@ function App() {
     sessionsChanged();
     refreshStatus.current?.();
   };
-  const archiveSession = async (session, anchor) => {
-    await confirm({title:"归档这段会话？", body:"归档会关闭关联终端。历史将保留，可从设置中的已归档会话恢复。", confirm:"归档会话", pendingLabel:"正在归档…", anchor,
+  const archiveSession = (session, anchor) =>
+    confirm({title:"归档这段会话？", body:"归档会关闭关联终端。历史将保留，可从设置中的已归档会话恢复。", confirm:"归档会话", pendingLabel:"正在归档…", anchor,
       submit: () => performArchive(session.id),
     });
-  };
   const pinSession = async session => {
     try {
       await api("/cli/sessions/" + session.id + "/metadata", {pinned:!session.pinned});
@@ -1057,19 +1092,22 @@ function App() {
       try {
         // Ended terminals only hold output. Closing them keeps the conversation.
         if (tab.cli_session_id && !tab.closed) {
-          if (last) await archiveSession({id:tab.cli_session_id}, anchor);
-          else await performArchive(tab.cli_session_id);
-          return;
+          if (last) {
+            if (!(await archiveSession({id:tab.cli_session_id}, anchor))) return;
+          } else {
+            await performArchive(tab.cli_session_id);
+          }
+        } else {
+          if (last && !(await confirm({
+            title: tr("关闭 {0}？", tabName(tab, labels, undefined, tr)),
+            icon: <Terminal size={27} strokeWidth={2.1} />,
+            body: "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
+            confirm: "关闭终端",
+            danger: true,
+          }))) return;
+          await api("/terminals/" + tab.sessionId, undefined, "DELETE");
+          terminalListRevision.current++;
         }
-        if (last && !(await confirm({
-          title: tr("关闭 {0}？", tabName(tab, labels, undefined, tr)),
-          icon: <Terminal size={27} strokeWidth={2.1} />,
-          body: "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
-          confirm: "关闭终端",
-          danger: true,
-        }))) return;
-        await api("/terminals/" + tab.sessionId, undefined, "DELETE");
-        terminalListRevision.current++;
       } catch (e) {
         notify(e.message);
         return;
@@ -1094,9 +1132,19 @@ function App() {
       Object.fromEntries(Object.entries(value).filter(([id]) => id !== tab.id).map(([id, item]) =>
         [id, id === "order" ? item.filter(id => id !== tab.id) : item])),
     ])));
+    const splitSurvivor = split && (tab.id === active ? other : tab.id === other?.id ? current : null);
     // The browser visibility effect restores the previous view for an empty
-    // browser. Do not overwrite it when a close response follows its event.
-    if (tab.kind !== "terminal" && !tabs.some(item => item.id !== tab.id && item.kind !== "terminal")) return;
+    // browser. Keep a surviving terminal when closing the last browser tab in
+    // a mixed split rather than jumping back to viewBeforeBrowser.
+    if (tab.kind !== "terminal" && !tabs.some(item => item.id !== tab.id && item.kind !== "terminal")) {
+      if (splitSurvivor?.kind === "terminal") {
+        browserDismissed.current = true;
+        setBrowserError("");
+        setLayout({ active: splitSurvivor.id });
+        setSelectedProject(splitSurvivor.workspace);
+      }
+      return;
+    }
     if (split && (tab.id === active || tab.id === other.id)) {
       const remaining = tab.id === active ? other.id : active;
       setLayout({ active: remaining });
@@ -1386,6 +1434,7 @@ function App() {
     dialog,
     job: status?.job,
     layout,
+    visibleTerminalTree,
     tabs,
     select,
     accountDesktops,
@@ -1450,7 +1499,11 @@ function App() {
         state.dialog,
       );
       const viewingTerminal = !overlayOpen && Boolean(
-        detail.tab_id && (state.layout.active === detail.tab_id || state.layout.other === detail.tab_id),
+        detail.tab_id && (
+          state.layout.active === detail.tab_id ||
+          state.layout.other === detail.tab_id ||
+          (state.visibleTerminalTree && containsPane(state.visibleTerminalTree, detail.tab_id))
+        ),
       );
       void dispatchDesktopNotification(detail, {
         prefs: notificationPrefsRef.current,
@@ -1570,7 +1623,7 @@ function App() {
   }, [current?.id, current?.url, current?.title, current?.incognito, active, rememberActive]);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 4500);
+    const timer = setTimeout(() => { setToast(""); setToastTone(""); }, 4500);
     return () => clearTimeout(timer);
   }, [toast]);
   useEffect(() => {
@@ -1607,6 +1660,11 @@ function App() {
     document.addEventListener("cage-close-modal", close);
     return () => document.removeEventListener("cage-close-modal", close);
   }, [managementPage]);
+  const switchTabCount = terminal && !showHome
+    ? tabs.filter(tab => tab.kind === "terminal" && tab.workspace === current?.workspace).length
+    : dualBrowser
+      ? tabs.filter(tab => tab.kind !== "terminal" && (current?.id === rightId ? tab.id === rightId : tab.id !== rightId)).length
+      : tabs.filter(tab => tab.kind !== "terminal").length;
   useEffect(() => {
     const key = (event) => {
       // Workbench shortcuts can stop the event before remote input sees it.
@@ -1616,7 +1674,7 @@ function App() {
       const inTerminal = Boolean(targetEl?.closest(".terminal-view, .xterm"));
       const intent = resolveWorkbenchShortcut(event, {
         isMac,
-        inEnvironmentDialog: Boolean(document.querySelector("[data-environment-dialog]")),
+        inEnvironmentDialog: Boolean(document.querySelector("[data-environment-dialog], [data-host-approval-modal]")),
         inBrowserDialog: Boolean(document.querySelector("[data-browser-dialog]")),
         hasDialog: Boolean(dialog),
         hasModal: Boolean(
@@ -1627,7 +1685,10 @@ function App() {
           safetyOpen ||
           projectDialog ||
           terminalChoice ||
-          rename,
+          rename ||
+          sessionAccount ||
+          quitting ||
+          appUpdates.installationPrompt,
         ),
         inDesktopPane,
         inTerminal,
@@ -1635,7 +1696,7 @@ function App() {
         hasRename: Boolean(rename),
         hasCurrentTab: Boolean(current),
         desktopOpen,
-        switchTabCount: switchTabs.length,
+        switchTabCount,
       });
       if (!intent) return;
       if (intent.type === "close-modal") {
@@ -1713,7 +1774,11 @@ function App() {
         safetyOpen ||
         projectDialog ||
         terminalChoice ||
-        rename
+        rename ||
+        sessionAccount ||
+        quitting ||
+        appUpdates.installationPrompt ||
+        document.querySelector("[data-host-approval-modal], [data-browser-dialog], [data-environment-dialog]")
       );
       const target = resolveDesktopEditTarget({
         blocked,
@@ -1731,12 +1796,12 @@ function App() {
     };
     window.cageWorkbenchAction = async (command) => {
       window.dispatchEvent(new Event("cage-input-interrupted"));
-      if (document.querySelector("[data-environment-dialog]")) {
-        if (command === "closeTab") document.dispatchEvent(new Event("cage-close-modal"));
+      if (document.querySelector("[data-environment-dialog], [data-host-approval-modal]")) {
+        if (command === "closeTab" && document.querySelector("[data-environment-dialog]")) document.dispatchEvent(new Event("cage-close-modal"));
         return;
       }
       if (command === "settings") {
-        if (!projectDialog && !rename && !dialog) openSettings();
+        if (!projectDialog && !rename && !dialog && !sessionAccount && !quitting && !appUpdates.installationPrompt) openSettings();
         return;
       }
       if (storageRecovery && ["openProject", "newTab", "newTerminal", "newShell"].includes(command)) {
@@ -1751,13 +1816,16 @@ function App() {
           !managementPage &&
           !dialog &&
           !projectDialog &&
-          !rename
+          !rename &&
+          !sessionAccount &&
+          !quitting &&
+          !appUpdates.installationPrompt
         )
           setProjectDialog({ path: "" });
         return;
       }
       if (
-        (settingsOpen || managementPage || dialog || projectDialog || terminalChoice || rename) &&
+        (settingsOpen || managementPage || dialog || projectDialog || terminalChoice || rename || sessionAccount || quitting || appUpdates.installationPrompt || document.querySelector("[data-browser-dialog]")) &&
         ["newTab", "newTerminal", "newShell"].includes(command)
       )
         return;
@@ -1780,7 +1848,10 @@ function App() {
           safetyOpen ||
           projectDialog ||
           terminalChoice ||
-          rename
+          rename ||
+          sessionAccount ||
+          quitting ||
+          appUpdates.installationPrompt
         )
           document.dispatchEvent(new Event("cage-close-modal"));
         else if (desktopOpen) setDesktopOpen(false);
@@ -1825,6 +1896,11 @@ function App() {
     };
   }, [
     status,
+    settings,
+    browser,
+    layout,
+    terminalGroups,
+    enrollmentID,
     settingsOpen,
     managementPage,
     safetyOpen,
@@ -1833,12 +1909,16 @@ function App() {
     dialog,
     current,
     tabs,
+    switchTabCount,
     busy,
     active,
     connectionError,
     fatal,
     projectDialog,
     rename,
+    sessionAccount,
+    quitting,
+    appUpdates.installationPrompt,
     showHome,
     savedTabs,
     selectedProject,
@@ -1868,8 +1948,11 @@ function App() {
     if (tab.kind !== "terminal") return tab;
     const session = sessionsByID.get(tab.cli_session_id) || linkedShells.get(tab.id);
     const shell = shellDisplay(tab, claudeTitles[tab.sessionId], session);
+    const paneVisible = active === tab.id ||
+      (split && other?.id === tab.id) ||
+      Boolean(visibleTerminalTree && containsPane(visibleTerminalTree, tab.id));
     const status = claudeActivity({ ...tab, ...shell }, claudeStates[tab.sessionId]?.activity, session,
-      previousActivity.current.get(tab.id), watchingTerminal && active === tab.id);
+      previousActivity.current.get(tab.id), watchingTerminal && paneVisible);
     if (status) activity.set(tab.id, status);
     return { ...tab, ...shell, claudeStatus: status, claudeLabel: terminalAccountName(tab),
       claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) };
@@ -1952,7 +2035,9 @@ function App() {
     }
     if (from === to) return;
     const order = displayTabs.map((tab) => tab.id).filter((id) => id !== from);
-    order.splice(order.indexOf(to), 0, from);
+    const at = order.indexOf(to);
+    if (at < 0) return;
+    order.splice(at, 0, from);
     changeTabMetadata({ ...metadata, order });
   };
   const openedProject = async (path) => {
@@ -2188,8 +2273,10 @@ function App() {
     event.preventDefault();
     const rtl = document.documentElement.dir === "rtl";
     const sidebar = event.currentTarget.previousElementSibling;
+    const shell = event.currentTarget.closest(".workbench-shell");
     const startWidth = sidebar.getBoundingClientRect().width;
-    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, rtl, latest: startWidth, sidebar };
+    sidebarDrag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth, rtl, latest: startWidth, sidebar,
+      shell, revision: ++sidebarDragRevision.current };
     setSidebarResizing(true);
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* noop */ }
   };
@@ -2201,7 +2288,13 @@ function App() {
     if (drag.frame != null) return;
     drag.frame = requestAnimationFrame(() => {
       drag.frame = null;
-      drag.sidebar.style.setProperty("--sidebar-width", drag.latest + "px");
+      const width = drag.latest + "px";
+      // Set the flex item's width itself so the main pane follows every
+      // animation frame. The custom property keeps the nested sidebar rules
+      // in sync with the same value.
+      drag.sidebar.style.width = width;
+      drag.sidebar.style.setProperty("--sidebar-width", width);
+      drag.shell?.toggleAttribute("data-narrow-sidebar", drag.latest < 196);
     });
   };
   const finishSidebarResize = (event) => {
@@ -2209,10 +2302,16 @@ function App() {
     if (!drag || drag.pointerId !== event.pointerId) return;
     sidebarDrag.current = null;
     cancelAnimationFrame(drag.frame);
-    drag.sidebar.style.removeProperty("--sidebar-width");
     if (event.type === "pointerup") {
       drag.latest = nextSidebarWidth(drag.startWidth, event.clientX - drag.startX, drag.rtl, window.innerWidth);
     }
+    // The last pointer move may still be waiting in requestAnimationFrame.
+    // Paint the release position before React commits the saved width so the
+    // live preview and the layout state meet at exactly the same value.
+    const width = drag.latest + "px";
+    drag.sidebar.style.width = width;
+    drag.sidebar.style.setProperty("--sidebar-width", width);
+    drag.shell?.toggleAttribute("data-narrow-sidebar", drag.latest < 196);
     setSidebarResizing(false);
     try {
       if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
@@ -2220,6 +2319,15 @@ function App() {
       }
     } catch { /* noop */ }
     persist("cage-sidebar-width", drag.latest, setSidebarWidth);
+    // Let React commit the new width before removing the live preview. This
+    // avoids the one-frame snap at the end of a drag.
+    const revision = drag.revision;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!sidebarDrag.current && sidebarDragRevision.current === revision) {
+        drag.sidebar.style.removeProperty("width");
+        drag.sidebar.style.removeProperty("--sidebar-width");
+      }
+    }));
   };
   const resetSidebarWidth = () => {
     persist("cage-sidebar-width", clampSidebarWidth(DEFAULT_SIDEBAR_WIDTH, window.innerWidth), setSidebarWidth);
@@ -2248,7 +2356,7 @@ function App() {
       <div
         className={`workbench-shell ${sidebarResizing ? "sidebar-resizing" : ""}`}
         data-narrow-sidebar={shownSidebarWidth < 196 || undefined}
-        style={sidebarWidth === DEFAULT_SIDEBAR_WIDTH ? undefined : { "--sidebar-width": `${shownSidebarWidth}px` }}
+        style={sidebarWidth === DEFAULT_SIDEBAR_WIDTH && shownSidebarWidth === DEFAULT_SIDEBAR_WIDTH ? undefined : { "--sidebar-width": `${shownSidebarWidth}px` }}
         inert={settingsOpen || undefined}
       >
         {!sidebarCollapsed && (
@@ -2451,6 +2559,7 @@ function App() {
               ready={Boolean(status.ready)}
               visible={!settingsOpen && !managementPage}
               windowVisible={windowVisible}
+              clipboardYielded={pluginDesktopOpen && Boolean(pluginDesktopRunning?.[openPage?.key])}
               keyboard={status.keyboard}
               systemClipboard={browser.capabilities?.systemClipboard !== false}
               uploads={desktopFiles.uploads}
@@ -2543,6 +2652,7 @@ function App() {
                           visible={visible && windowVisible && !settingsOpen && !managementPage}
                           sidebarResizing={sidebarResizing}
                           focused={active === tab.id}
+                          onActivate={() => focusHeader(tab)}
                           onStatus={notify}
                           onAccountChanged={view => { if (view?.desktop_terminal_id && view.desktop_terminal_id !== tab.sessionId) void openSessionTerminal({id:tab.cli_session_id}); }}
                         />
@@ -2761,7 +2871,7 @@ function App() {
             key={`${clientConnectionId}:${page.key}`}
             page={page}
             stackIndex={index}
-            zIndex={18}
+            zIndex={18 + Math.max(0, floatingZOrder.indexOf(page.key))}
             onFocus={() => focusFloatingPluginView(page.key)}
             onClose={() => closeFloatingPluginView(page.key)}
             onConfirm={confirm}
@@ -2866,18 +2976,29 @@ function App() {
                 return;
               }
               if (rename.session) {
+                const targetId = rename.id;
+                setRename((current) => current && { ...current, saving: true, error: "" });
                 try {
-                  await api("/cli/sessions/" + rename.id + "/metadata", {title:rename.title.trim()});
-                  sessionsChanged(); setRename(null);
-                } catch (error) { notify(error.message); }
+                  await api("/cli/sessions/" + targetId + "/metadata", {title:rename.title.trim()});
+                  sessionsChanged();
+                  setRename((current) => current?.id === targetId ? null : current);
+                } catch (error) {
+                  setRename((current) => current?.id === targetId ? { ...current, saving: false, error: error.message } : current);
+                  notify(error.message);
+                }
                 return;
               }
               const tab = tabs.find(tab => tab.id === rename.id);
               if (tab?.cli_session_id) {
+                const targetId = rename.id;
+                setRename((current) => current && { ...current, saving: true, error: "" });
                 try {
                   await updateSharedMetadata(tab, {title:rename.title.trim()});
-                  setRename(null);
-                } catch (error) { notify(error.message); }
+                  setRename((current) => current?.id === targetId ? null : current);
+                } catch (error) {
+                  setRename((current) => current?.id === targetId ? { ...current, saving: false, error: error.message } : current);
+                  notify(error.message);
+                }
                 return;
               }
               changeTabMetadata({

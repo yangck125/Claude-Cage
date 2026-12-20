@@ -167,14 +167,15 @@ export function normalizeURL(text) {
   const value = text.trim();
   if (!value || value === "about:blank") return "about:blank";
   if (/^https?:\/\//i.test(value)) return new URL(value).href;
-  if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^localhost:\d+/i.test(value))
+  const hostPort = /^(?:localhost|(?:[a-z\d-]+\.)+[a-z\d-]+):\d+(?:[/?#]|$)/i.test(value);
+  if (/^[a-z][a-z\d+.-]*:/i.test(value) && !hostPort)
     throw new Error(translate("地址仅支持 http 或 https"));
   if (
     !/\s/.test(value) &&
-    (value.includes(".") || /^localhost(?::\d+)?(?:\/|$)/i.test(value))
+    (value.includes(".") || /^localhost(?::\d+)?(?:[/?#]|$)/i.test(value))
   )
     return new URL(
-      (/^localhost|^127\./.test(value) ? "http://" : "https://") + value,
+      (/^(?:localhost|127\.)/i.test(value) ? "http://" : "https://") + value,
     ).href;
   return "https://www.google.com/search?q=" + encodeURIComponent(value);
 }

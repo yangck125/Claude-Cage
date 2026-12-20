@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { SafetyMessage } from "./safety-message";
 import { useTranslation } from "./interface-language.mjs";
@@ -21,6 +21,13 @@ export function ResourceSettings({ status, onConfirm, onDirtyChange }) {
   const [starting, setStarting] = useState(false);
   const [draft, setDraft] = useState(null);
   const [saved, setSaved] = useState(false);
+  const seqRef = useRef(0);
+  const savingRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => {
     if (data && data.runtime !== "container") {
       setDraft((current) => !current || (current.automatic && data.automatic) ? allocationFrom(data) : current);
@@ -28,27 +35,43 @@ export function ResourceSettings({ status, onConfirm, onDirtyChange }) {
   }, [data]);
   const save = async (event) => {
     event.preventDefault();
+    if (savingRef.current) return;
+    savingRef.current = true;
+    const seq = ++seqRef.current;
     setStarting(true);
     setSaved(false);
     try {
       await api("/environment/resources", { allocation: draft });
       const next = await api("/environment/resources");
+      if (!mounted.current || seq !== seqRef.current) return;
       setData(next);
       setDraft(allocationFrom(next));
       setSaved(true);
       setError("");
-    } catch (e) { setError(e.message); }
-    finally { setStarting(false); }
+    } catch (e) {
+      if (mounted.current && seq === seqRef.current) setError(e.message);
+    } finally {
+      savingRef.current = false;
+      if (mounted.current) setStarting(false);
+    }
   };
   useEffect(() => {
     if (!windowVisible) return;
     let live = true;
     let timer;
     const refresh = async () => {
-      try {
-        const next = await api("/environment/resources");
-        if (live) { setData(next); setReadError(""); }
-      } catch (e) { if (live) setReadError(e.message); }
+      if (!savingRef.current) {
+        const seq = ++seqRef.current;
+        try {
+          const next = await api("/environment/resources");
+          if (live && seq === seqRef.current && !savingRef.current) {
+            setData(next);
+            setReadError("");
+          }
+        } catch (e) {
+          if (live && seq === seqRef.current && !savingRef.current) setReadError(e.message);
+        }
+      }
       if (live) timer = setTimeout(refresh, 4000);
     };
     refresh();

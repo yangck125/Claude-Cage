@@ -38,7 +38,11 @@ export function BrowserSettingsPage({ tab, tabs, currentHome, layout, onLayoutCh
     finally { setSaving(false); }
   };
   const privateTab = tabs.find(item => item.incognito && !item.login);
-  const cookieTab = cookieSession === 'private' && privateTab ? privateTab : tab;
+  const effectiveCookieSession = cookieSession === 'private' && privateTab ? 'private' : 'normal';
+  useEffect(() => {
+    if (cookieSession === 'private' && !privateTab) setCookieSession('normal');
+  }, [cookieSession, privateTab]);
+  const cookieTab = effectiveCookieSession === 'private' ? privateTab : tab;
   const visible = query.trim() ? sections.filter(item => `${item.title} ${item.search} ${tr(item.title)} ${tr(item.search)}`.toLowerCase().includes(query.trim().toLowerCase())) : sections.filter(item => item.id === section);
   return <section className="browser-settings-page" aria-label={tr("浏览器设置")}>
     <header className="browser-settings-top"><h1>{tr("设置")}</h1><label className="browser-settings-search"><Search size={16} /><input aria-label={tr("搜索浏览器设置")} placeholder={tr("搜索设置")} value={query} onChange={event => setQuery(event.target.value)} /></label></header>
@@ -59,8 +63,8 @@ export function BrowserSettingsPage({ tab, tabs, currentHome, layout, onLayoutCh
           </form></>}
           {item.id === 'appearance' && <><p>{tr("调整网页与文件编辑器的标签栏。")}</p><div className="browser-setting-row"><div><h3>{tr("标签栏布局")}</h3><p>{tr("立即生效，保存在本机。")}</p></div><InlineSelect aria-label={tr("标签栏布局")} value={layout} onValueChange={onLayoutChange}><option value="horizontal">{tr("横排（顶部）")}</option><option value="vertical">{tr("竖排（左侧）")}</option></InlineSelect></div><p>{tr("浏览器设置页跟随 Cage 当前的字体与配色。")}</p></>}
           {item.id === 'privacy' && <><p>{tr("管理网站保存在当前浏览会话中的数据和访问权限。")}</p>
-            <div className="browser-setting-row"><div><h3>{tr("Cookie 与登录状态")}</h3><p>{tr("普通会话与无痕会话分别管理。")}</p></div><InlineSelect aria-label={tr("Cookie 浏览会话")} value={cookieSession} onValueChange={setCookieSession}><option value="normal">{tr("普通会话")}</option><option value="private" disabled={!privateTab}>{tr("无痕会话")}</option></InlineSelect></div>
-            <BrowserCookies key={cookieTab.id} tab={cookieTab} onClose={() => changeSection('general')} />
+            <div className="browser-setting-row"><div><h3>{tr("Cookie 与登录状态")}</h3><p>{tr("普通会话与无痕会话分别管理。")}</p></div><InlineSelect aria-label={tr("Cookie 浏览会话")} value={effectiveCookieSession} onValueChange={setCookieSession}><option value="normal">{tr("普通会话")}</option><option value="private" disabled={!privateTab}>{tr("无痕会话")}</option></InlineSelect></div>
+            <BrowserCookies key={cookieTab.id} tab={cookieTab} autoFocus={false} initialScope="all" onClose={() => changeSection('general')} />
             <div className="browser-settings-links"><button onClick={() => onInternal('permissions')}><ExternalLink size={15} />{tr("网站权限")}</button><button onClick={() => onInternal('clear')}><ExternalLink size={15} />{tr("清除普通会话浏览数据")}</button></div>
           </>}
           {item.id === 'extensions' && <><p>{tr("添加与管理 Cage 浏览器使用的扩展。")}</p><BrowserExtensions onInternal={onInternal} onOpenPage={onOpenPage} onConfirm={onConfirm} /></>}

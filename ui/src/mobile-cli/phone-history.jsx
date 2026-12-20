@@ -17,81 +17,131 @@ function formatTime(timestamp) {
 export function PhoneHistory({ navigate, onClose }) {
   const [items, setItems] = useState(null);
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [listing, setListing] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState(false);
   const [range, setRange] = useState("hour");
   const back = useRef(null);
-  const request = useRef(null);
+  const listRequest = useRef(null);
+  const mutationRequest = useRef(null);
+  const openingRef = useRef(false);
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const live = useRef(true);
+  const actionBusy = mutating || opening;
+  const busy = listing || actionBusy;
 
-  const sync = async (body, { refresh = false } = {}) => {
-    if (request.current) {
-      request.current.abort();
-      request.current = null;
+  const fetchList = async (searchQuery = queryRef.current) => {
+    if (mutationRequest.current || openingRef.current) return;
+    if (listRequest.current) {
+      listRequest.current.abort();
+      listRequest.current = null;
     }
     const controller = new AbortController();
-    request.current = controller;
-    setBusy(true);
+    listRequest.current = controller;
+    setListing(true);
     setError("");
     try {
-      const payload = body || { mode: "list", query: query.trim(), limit: 120 };
-      const next = await browserRequest("/history", { body: payload, signal: controller.signal });
-      if (controller.signal.aborted) return;
-      if (payload.mode === "list") {
-        if (!Array.isArray(next?.items)) throw new Error(mobileText("电脑返回的浏览历史格式无效，请更新电脑端 Cage。"));
-        setItems(next.items);
-      } else {
-        setClearing(false);
-        if (refresh) {
-          const reloaded = await browserRequest("/history", {
-            body: { mode: "list", query: query.trim(), limit: 120 },
-            signal: controller.signal,
-          });
-          if (!controller.signal.aborted && Array.isArray(reloaded?.items)) setItems(reloaded.items);
-        }
-      }
+      const next = await browserRequest("/history", {
+        body: { mode: "list", query: searchQuery.trim(), limit: 120 },
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || !live.current) return;
+      if (!Array.isArray(next?.items)) throw new Error(mobileText("电脑返回的浏览历史格式无效，请更新电脑端 Cage。"));
+      setItems(next.items);
     } catch (e) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !live.current) return;
       const unsupported = e.status === 404 || e.status === 405 || e instanceof SyntaxError;
       setError(unsupported ? mobileText("这台电脑尚不支持浏览历史，请更新电脑端 Cage。") : e.message);
     } finally {
-      if (request.current === controller) {
-        request.current = null;
-        if (!controller.signal.aborted) setBusy(false);
+      if (listRequest.current === controller) {
+        listRequest.current = null;
+        if (live.current) setListing(false);
+      }
+    }
+  };
+
+  const mutate = async (payload) => {
+    if (mutationRequest.current || openingRef.current) return;
+    if (listRequest.current) {
+      listRequest.current.abort();
+      listRequest.current = null;
+      setListing(false);
+    }
+    const controller = new AbortController();
+    mutationRequest.current = controller;
+    setMutating(true);
+    setError("");
+    try {
+      await browserRequest("/history", { body: payload, signal: controller.signal });
+      if (controller.signal.aborted || !live.current) return;
+      setClearing(false);
+      const reloaded = await browserRequest("/history", {
+        body: { mode: "list", query: queryRef.current.trim(), limit: 120 },
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted && live.current && Array.isArray(reloaded?.items)) setItems(reloaded.items);
+    } catch (e) {
+      if (controller.signal.aborted || !live.current) return;
+      const unsupported = e.status === 404 || e.status === 405 || e instanceof SyntaxError;
+      setError(unsupported ? mobileText("这台电脑尚不支持浏览历史，请更新电脑端 Cage。") : e.message);
+    } finally {
+      if (mutationRequest.current === controller) {
+        mutationRequest.current = null;
+        if (live.current) setMutating(false);
       }
     }
   };
 
   useEffect(() => {
+    live.current = true;
     back.current?.focus({ preventScroll: true });
-    return () => { request.current?.abort(); request.current = null; };
+    return () => {
+      live.current = false;
+      listRequest.current?.abort();
+      listRequest.current = null;
+      mutationRequest.current?.abort();
+      mutationRequest.current = null;
+    };
   }, []);
 
   useEffect(() => {
-    const timer = setTimeout(() => { void sync({ mode: "list", query: query.trim(), limit: 120 }); }, query ? 160 : 0);
+    const timer = setTimeout(() => { void fetchList(query); }, query ? 160 : 0);
     return () => clearTimeout(timer);
   }, [query]);
 
   const open = async (url) => {
-    if (busy) return;
-    setBusy(true);
+    if (busy || mutationRequest.current || openingRef.current) return;
+    if (listRequest.current) {
+      listRequest.current.abort();
+      listRequest.current = null;
+      setListing(false);
+    }
+    openingRef.current = true;
+    setOpening(true);
     setError("");
     try {
-      if (await navigate(url)) onClose();
-      else setError(mobileText("网页暂未打开，请查看远程连接。"));
+      if (await navigate(url)) {
+        if (live.current) onClose();
+      } else if (live.current) {
+        setError(mobileText("网页暂未打开，请查看远程连接。"));
+      }
     } catch (e) {
-      setError(e.message);
+      if (live.current) setError(e.message);
     } finally {
-      setBusy(false);
+      openingRef.current = false;
+      if (live.current) setOpening(false);
     }
   };
 
   const remove = async (url) => {
-    await sync({ mode: "delete", url }, { refresh: true });
+    await mutate({ mode: "delete", url });
   };
 
   const clear = async () => {
-    await sync({ mode: "clear", range }, { refresh: true });
+    await mutate({ mode: "clear", range });
   };
 
   return (
@@ -115,7 +165,7 @@ export function PhoneHistory({ navigate, onClose }) {
           type="button"
           disabled={busy}
           aria-label={mobileText("刷新浏览历史")}
-          onClick={() => sync({ mode: "list", query: query.trim(), limit: 120 })}
+          onClick={() => void fetchList(queryRef.current)}
         >
           <RefreshCw size={18} />
         </button>
@@ -127,6 +177,7 @@ export function PhoneHistory({ navigate, onClose }) {
           aria-label={mobileText("搜索浏览历史")}
           placeholder={mobileText("搜索网址或标题")}
           value={query}
+          disabled={actionBusy}
           onChange={(event) => setQuery(event.target.value)}
         />
       </label>

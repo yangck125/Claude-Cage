@@ -49,15 +49,20 @@ export function PluginView({ plugin, view, visible = true, presentation, onResiz
   const tr = useTranslation();
   const frame = useRef(null);
   const actions = useRef({});
+  const openUrlsRef = useRef([]);
   const mode = presentation || (view.presentation === "floating" ? "floating" : "page");
   actions.current = { onConfirm, onOpenUrl, onNotify, onResize, visible };
-  const openUrls = (view.open_urls || []).join("\n");
+  openUrlsRef.current.length = 0;
+  if (Array.isArray(view.open_urls)) openUrlsRef.current.push(...view.open_urls);
   useEffect(() => {
     if (!view.url) return undefined;
-    const send = message => frame.current?.contentWindow?.postMessage(message, "*");
+    let disposed = false;
+    const send = message => {
+      if (!disposed) frame.current?.contentWindow?.postMessage(message, "*");
+    };
     const key = stateKey(plugin, view.id);
     const host = createPluginViewHost({
-      plugin, view: view.id, presentation: mode, openUrls: openUrls ? openUrls.split("\n") : [],
+      plugin, view: view.id, presentation: mode, openUrls: openUrlsRef.current,
       locale: activeInterfaceLanguage(),
       call: async request => {
         try {
@@ -77,8 +82,11 @@ export function PluginView({ plugin, view, visible = true, presentation, onResiz
       theme: currentTheme,
     });
     const receive = event => {
-      if (!frame.current || event.source !== frame.current.contentWindow) return;
-      void host.handle(event.data).then(reply => { if (reply) send(reply); });
+      if (disposed || !frame.current || event.source !== frame.current.contentWindow) return;
+      const source = event.source;
+      void host.handle(event.data).then(reply => {
+        if (!disposed && reply && frame.current?.contentWindow === source) send(reply);
+      });
     };
     let theme = JSON.stringify(currentTheme());
     const observer = new MutationObserver(() => {
@@ -96,11 +104,12 @@ export function PluginView({ plugin, view, visible = true, presentation, onResiz
     window.addEventListener("message", receive);
     document.addEventListener("visibilitychange", visibility);
     return () => {
+      disposed = true;
       window.removeEventListener("message", receive);
       document.removeEventListener("visibilitychange", visibility);
       observer.disconnect();
     };
-  }, [plugin, view.id, view.url, openUrls, mode]);
+  }, [plugin, view.id, view.url, mode]);
   useEffect(() => {
     frame.current?.contentWindow?.postMessage(
       { jsonrpc: "2.0", method: "ui/visibilityChanged", params: { visible: !document.hidden && visible } },
@@ -185,11 +194,26 @@ export function FloatingPluginView({ page, stackIndex = 0, zIndex = 18, onFocus,
     return () => window.removeEventListener("resize", clampToViewport);
   }, [shownWidth, shownHeight]);
 
+  useEffect(() => () => {
+    dragRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!dragging) return;
+    const cancel = () => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      setDragging(false);
+      persistLayout(posRef.current, collapsed);
+    };
+    window.addEventListener("blur", cancel);
+    return () => window.removeEventListener("blur", cancel);
+  }, [dragging, collapsed, persistLayout]);
+
   const startDrag = event => {
     if (event.button !== 0 || !event.isPrimary) return;
     if (event.target.closest("button")) return;
     onFocus?.();
-    event.currentTarget.setPointerCapture?.(event.pointerId);
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -198,6 +222,9 @@ export function FloatingPluginView({ page, stackIndex = 0, zIndex = 18, onFocus,
       originY: posRef.current.y,
     };
     setDragging(true);
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch { /* Pointer capture may be unavailable for synthetic events. */ }
   };
 
   const moveDrag = event => {
@@ -213,10 +240,12 @@ export function FloatingPluginView({ page, stackIndex = 0, zIndex = 18, onFocus,
 
   const finishDrag = event => {
     const drag = dragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag || (event && drag.pointerId !== event.pointerId)) return;
     dragRef.current = null;
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event?.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      } catch { /* Pointer capture may already be released. */ }
     }
     setDragging(false);
     persistLayout(posRef.current, collapsed);
@@ -280,6 +309,7 @@ export function FloatingPluginView({ page, stackIndex = 0, zIndex = 18, onFocus,
         onPointerMove={moveDrag}
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
+        onLostPointerCapture={finishDrag}
         onDoubleClick={resetPosition}
         onKeyDown={onHeaderKeyDown}
       >

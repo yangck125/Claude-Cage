@@ -8,8 +8,11 @@ import { ProjectDialog } from "./project-dialog";
 import { SafetyMessage } from "./safety-message";
 import { useWindowVisibility } from "./window-visibility";
 import { useTranslation } from "./interface-language.mjs";
+import { isMissingJobError, resolveTrackedJob, shouldFallbackPollJob } from "./claude-desktop-job.mjs";
 import { derivePluginDesktopAppState } from "./plugin-desktop-app-state.mjs";
 import "./claude-desktop.css";
+
+const desktopAppAutoStartKinds = ["desktop-app-install", "desktop-app-update"];
 
 export const desktopAppPath = (plugin, app) =>
   `/desktop-apps/${encodeURIComponent(plugin)}/${encodeURIComponent(app)}`;
@@ -83,6 +86,10 @@ export function PluginDesktopApp({ plugin, app, titleId, autoStart = true, refre
       setSubmitting(false);
     }
   };
+  const runRef = useRef(null);
+  const refreshRef = useRef(null);
+  refreshRef.current = refresh;
+  runRef.current = run;
   useEffect(() => {
     opened.current = false;
     seenJob.current = false;
@@ -129,25 +136,57 @@ export function PluginDesktopApp({ plugin, app, titleId, autoStart = true, refre
     return () => { disposed = true; clearTimeout(timer); };
   }, [canPollStatus, path, sessionBlockedByGlobalJob, ownGlobalJobRunning, pollRevision]);
   useEffect(() => {
-    if (!jobID) return;
-    if (status?.job?.id === jobID) {
-      seenJob.current = true;
-      if (status.job.running) return;
-      setJobID("");
-      if (status.job.error) {
-        setError(status.job.error);
-        return;
-      }
-      if (["desktop-app-install", "desktop-app-update"].includes(status.job.kind)) run("start");
-      else refresh();
-      return;
-    }
-    if (seenJob.current && status?.job?.id && status.job.id !== jobID) {
-      seenJob.current = false;
-      setJobID("");
-      void refresh();
-    }
+    const next = resolveTrackedJob(jobID, status?.job, seenJob.current, desktopAppAutoStartKinds);
+    seenJob.current = next.seenJob;
+    if (next.action === "wait" || next.action === "none") return;
+    if (next.error) setError(next.error);
+    setJobID(next.jobID);
+    if (next.action === "start") void run("start");
+    else if (next.action === "refresh") void refresh();
   }, [status?.job, jobID]);
+  const needsJobFallback = shouldFallbackPollJob(jobID, status?.job);
+  useEffect(() => {
+    if (!needsJobFallback) return;
+    const controller = new AbortController();
+    let disposed = false;
+    let timer;
+    const check = async () => {
+      try {
+        const job = await api(
+          `/agent/jobs/${encodeURIComponent(jobID)}`,
+          undefined,
+          "GET",
+          {},
+          { signal: controller.signal },
+        );
+        if (disposed) return;
+        const next = resolveTrackedJob(jobID, job, true, desktopAppAutoStartKinds);
+        if (next.action !== "wait" && next.action !== "none") {
+          seenJob.current = next.seenJob;
+          if (next.error) setError(next.error);
+          setJobID(next.jobID);
+          if (next.action === "start") void runRef.current?.("start");
+          else if (next.action === "refresh") void refreshRef.current?.();
+          return;
+        }
+      } catch (e) {
+        if (disposed || controller.signal.aborted) return;
+        if (isMissingJobError(e)) {
+          seenJob.current = false;
+          setJobID("");
+          void refreshRef.current?.();
+          return;
+        }
+      }
+      if (!disposed) timer = setTimeout(check, 1500);
+    };
+    timer = setTimeout(check, 1000);
+    return () => {
+      disposed = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [jobID, needsJobFallback, path]);
   // The instance ID comes from this application's own status, which the
   // workbench answers only for the plugin and app in this view's path.
   const runningInstance = state?.running && status?.vm_running && state.id ? state.id : "";
@@ -246,10 +285,10 @@ export function PluginDesktopApp({ plugin, app, titleId, autoStart = true, refre
                     <button className="primary" disabled={sessionBusy || !status?.vm_running} onClick={() => run("start")}>
                       <Monitor size={16} />{tr("打开应用")}
                     </button>
-                    <button className="quiet-button" disabled={maintenanceBusy} title={maintenanceHint} onClick={update}>
+                    <button className="quiet-button" disabled={maintenanceBusy || !status?.vm_running} title={maintenanceHint} onClick={update}>
                       {tr("更新应用")}
                     </button>
-                    <button className="quiet-button" disabled={maintenanceBusy} title={maintenanceHint} onClick={remove}>
+                    <button className="quiet-button" disabled={maintenanceBusy || !status?.vm_running} title={maintenanceHint} onClick={remove}>
                       <Trash2 size={15} />{tr("卸载")}
                     </button>
                   </>

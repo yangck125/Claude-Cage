@@ -6,7 +6,8 @@ function fixture(t, pendingControl = () => false) {
   const sockets = [],
     written = [],
     pending = [],
-    restored = [];
+    restored = [],
+    connections = [];
   const readiness = [];
   class Socket {
     static OPEN = 1;
@@ -51,7 +52,9 @@ function fixture(t, pendingControl = () => false) {
       done();
     },
     control() {},
-    connection() {},
+    connection(active, parked) {
+      connections.push([active, parked]);
+    },
     ended: () => false,
     ready(truncated) {
       readiness.push(truncated);
@@ -62,6 +65,7 @@ function fixture(t, pendingControl = () => false) {
     sockets,
     written,
     restored,
+    connections,
     pending,
     readiness,
     readyCount: () => readiness.length,
@@ -277,5 +281,52 @@ test("an overflow marks the gap, while an older server's replay is treated as fr
       ["new", false],
     ],
   );
+  f.view.close();
+});
+
+test("exceeding the 10 MB backlog cap drops the stalled socket unparked and reconnects automatically", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = fixture(t);
+  f.view.setVisible(true);
+  const first = f.sockets[0];
+  first.open();
+  first.message({
+    type: "replay",
+    start: 0,
+    end: 0,
+    generation: "gen-1",
+    lease: "lease-1",
+  });
+  // First write stays pending so subsequent frames accumulate in the backlog.
+  first.message(new Uint8Array(1024));
+  assert.equal(f.pending.length, 1);
+  first.message(new Uint8Array((10 << 20) + 1));
+  assert.equal(first.readyState, WebSocket.CLOSED);
+  assert.deepEqual(f.connections.at(-1), [false, false]);
+  assert.equal(
+    first.sent.some((message) => message.type === "pause"),
+    false,
+    "backlog overflow must not park the view",
+  );
+  t.mock.timers.tick(1000);
+  assert.equal(f.sockets.length, 2, "backlog overflow must schedule automatic reconnect");
+  const second = f.sockets[1];
+  assert.equal(second.url.searchParams.get("after"), "1024");
+  assert.equal(second.url.searchParams.get("generation"), "gen-1");
+  assert.equal(second.url.searchParams.get("lease"), "lease-1");
+  // Finishing the stalled write from the dropped socket lets the new socket pump normally.
+  f.flush();
+  second.open();
+  second.message({
+    type: "replay",
+    start: 1024,
+    end: 1024,
+    generation: "gen-1",
+    lease: "lease-2",
+  });
+  second.message(Buffer.from("recovered"));
+  f.flush();
+  assert.equal(f.written.at(-1).bytes.toString(), "recovered");
+  assert.equal(f.view.readyState, WebSocket.OPEN);
   f.view.close();
 });

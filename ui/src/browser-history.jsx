@@ -112,10 +112,14 @@ export function BrowserHistory({ ready, onOpen, shortcuts = true, menu = false, 
 
   const removeItem = async (url) => {
     if (saving) return;
+    seqRef.current++;
+    setLoading(false);
     setSaving(true);
     setError("");
     try {
       await api("/browser/history", { mode: "delete", url });
+      seqRef.current++;
+      setLoading(false);
       setItems(prev => (prev || []).filter(item => item.url !== url));
     } catch (e) {
       setError(e.message);
@@ -126,6 +130,8 @@ export function BrowserHistory({ ready, onOpen, shortcuts = true, menu = false, 
 
   const clearHistory = async () => {
     if (saving) return;
+    seqRef.current++;
+    setLoading(false);
     setSaving(true);
     setError("");
     try {

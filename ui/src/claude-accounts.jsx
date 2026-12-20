@@ -516,6 +516,11 @@ export function ClaudeAccountsPanel({ proxySources, desktopNetwork, store, runni
   const [browserFirst, setBrowserFirst] = useState(false);
   const [browserLabel, setBrowserLabel] = useState("");
   const nodeAvailable = !node || proxySources.some(source => source.nodes.some(n => n.id === node && !n.blocked_reason && !n.relay_required));
+  useEffect(() => {
+    if (node && (!desktopNetwork || !proxySources.length || !nodeAvailable)) {
+      setNode("");
+    }
+  }, [node, desktopNetwork, proxySources.length, nodeAvailable]);
   const [requestingUsage, setRequestingUsage] = useState(false);
   const [actionError, setActionError] = useState("");
   const [dragState, setDragState] = useState(null);
@@ -659,7 +664,7 @@ export function ClaudeAccountsPanel({ proxySources, desktopNetwork, store, runni
           <span>{store.scheduling.mode === "sequential" ? tr("顺序优先") : tr("均衡分配")}</span>
         </button>
         <button className="primary" disabled={busy || !!enrollmentID || environmentBusy || !!environment}
-          aria-expanded={adding} onClick={() => { setAdding(!adding); setBrowserFirst(false); setBrowserLabel(""); }}><Plus size={15} />{tr("添加账号")}</button>
+          aria-expanded={adding} onClick={() => { setAdding(!adding); setNode(""); setBrowserFirst(false); setBrowserLabel(""); }}><Plus size={15} />{tr("添加账号")}</button>
       </div>
     </div>
     {schedulingOpen && (
@@ -685,10 +690,13 @@ export function ClaudeAccountsPanel({ proxySources, desktopNetwork, store, runni
           const entry = await api("/claude-account-browsers", { label: browserLabel, proxy_node_id: node });
           await load();
           setAdding(false);
+          setNode("");
+          setBrowserLabel("");
           await openAccountBrowser(entry);
         } else {
           await login(undefined, node);
           setAdding(false);
+          setNode("");
         }
       });
     }}>
@@ -704,7 +712,7 @@ export function ClaudeAccountsPanel({ proxySources, desktopNetwork, store, runni
         {desktopNetwork && <button type="button" disabled={busy} onClick={() => setBrowserFirst(!browserFirst)}>
           {tr(browserFirst ? "直接授权" : "先在浏览器核验出口")}
         </button>}
-        <button type="button" onClick={()=>setAdding(false)}>{tr("取消")}</button></div>
+        <button type="button" onClick={()=>{ setAdding(false); setNode(""); setBrowserFirst(false); setBrowserLabel(""); }}>{tr("取消")}</button></div>
     </form>}
     {enrollmentID && <div className="claude-add-profile"><span role="status">{tr("正在等待 Claude 授权…")}</span>
       <button type="button" onClick={() => setOpenLoginTerminal(enrollmentID)}>{tr("打开授权终端")}</button>

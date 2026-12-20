@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   ShieldAlert,
@@ -73,13 +73,23 @@ export function SafetyPanel({
 }) {
   const tr = useTranslation();
   const [error, setError] = useState(""),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const network = networkState(status),
     safety = status.safety || {},
     report = safety.report;
-  const busy = Boolean(status.job?.running),
+  const jobRunning = Boolean(status.job?.running),
+    busy = jobRunning || submitting,
     online = network.mode === "open";
-  const summary = busy ? status.job.message : status.network_error || (online
+  const summary = jobRunning ? status.job.message : status.network_error || (online
     ? tr("关键检查已通过，后台继续核对出口规则与环境配置。")
     : safety.error || safety.gate?.reason || tr("完成关键检查后，才允许连接外部网站。"));
   const passed =
@@ -88,29 +98,42 @@ export function SafetyPanel({
   const total = report?.checks?.filter((c) => c.critical).length || 0;
   const canRecheck = Boolean(status.ready && safety.gate);
   const run = async () => {
+    if (submittingRef.current || status.job?.running) return;
+    submittingRef.current = true;
     setError("");
-    if (
-      status.vm_running &&
-      !canRecheck &&
-      !(await onConfirm({
-        title: safety.gate ? "重启并检查" : "重启环境并加载检测组件？",
-        body: "当前终端会话将结束。请先保存文件，浏览器登录与项目文件会保留。",
-        confirm: "重启并检查",
-      }))
-    )
-      return;
     try {
+      if (
+        status.vm_running &&
+        !canRecheck &&
+        !(await onConfirm({
+          title: safety.gate ? "重启并检查" : "重启环境并加载检测组件？",
+          body: "当前终端会话将结束。请先保存文件，浏览器登录与项目文件会保留。",
+          confirm: "重启并检查",
+        }))
+      )
+        return;
+      if (!mounted.current) return;
+      setSubmitting(true);
       await api(canRecheck ? "/safety/check" : "/start", {});
     } catch (e) {
-      setError(e.message);
+      if (mounted.current) setError(e.message);
+    } finally {
+      submittingRef.current = false;
+      if (mounted.current) setSubmitting(false);
     }
   };
   const pause = async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
     setError("");
     try {
       await api("/safety/close", {});
     } catch (e) {
-      setError(e.message);
+      if (mounted.current) setError(e.message);
+    } finally {
+      submittingRef.current = false;
+      if (mounted.current) setSubmitting(false);
     }
   };
   const copy = async () => {
@@ -132,10 +155,10 @@ export function SafetyPanel({
       footer={
         <>
           <span className="save-note">
-            {busy ? localizeBackendMessage(status.job.message, tr) : tr("外网关闭时，离线终端和文件仍可使用")}
+            {jobRunning ? localizeBackendMessage(status.job.message, tr) : tr("外网关闭时，离线终端和文件仍可使用")}
           </span>
           {(online || network.mode === "checking") && (
-            <button onClick={pause}>
+            <button disabled={submitting} onClick={pause}>
               {network.mode === "checking" ? tr("取消检测并关闭外网") : tr("暂停外网")}
             </button>
           )}

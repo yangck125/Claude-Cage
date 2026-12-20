@@ -11,6 +11,10 @@ final class CageNativeInput: NSView, NSTextInputClient {
     private var caret = NSRect.zero
     private var commandEvent: NSEvent?
     private var discarding = false
+    // macOS can call unmarkText while changing input sources and then deliver
+    // the same committed string through insertText. The compositionend event
+    // has already committed it in the guest, so consume that immediate echo.
+    private var unmarkedTextAwaitingEcho = ""
     private lazy var nativeContext = NSTextInputContext(client: self)
 
     override var acceptsFirstResponder: Bool { true }
@@ -80,6 +84,7 @@ final class CageNativeInput: NSView, NSTextInputClient {
     private func cancel() {
         if hasMarkedText() { emit("compositionend", ["text": ""]) }
         clear()
+        unmarkedTextAwaitingEcho = ""
         discarding = true
         inputContext?.discardMarkedText()
         discarding = false
@@ -93,6 +98,9 @@ final class CageNativeInput: NSView, NSTextInputClient {
     }
 
     override func keyDown(with event: NSEvent) {
+        // A later physical key starts a new input transaction. Keep the
+        // suppression scoped to the input-source switch that produced it.
+        unmarkedTextAwaitingEcho = ""
         let physical = MacKeyboard.codes[event.keyCode] ?? ""
         if event.modifierFlags.contains(.command) || (!hasMarkedText() && physical.hasPrefix("F")) {
             sendKey(event, down: true)
@@ -131,6 +139,9 @@ final class CageNativeInput: NSView, NSTextInputClient {
             if hasMarkedText() { clear(); emit("compositionend", ["text":""]) }
             return
         }
+        // A fresh composition must not inherit an echo guard from a previous
+        // input-source switch.
+        unmarkedTextAwaitingEcho = ""
         if !hasMarkedText() { emit("compositionstart") }
         marked = next
         let start = min(range.location == NSNotFound ? marked.length : range.location, marked.length)
@@ -141,6 +152,7 @@ final class CageNativeInput: NSView, NSTextInputClient {
         guard !discarding, hasMarkedText() else { return }
         let text = marked.string
         clear()
+        unmarkedTextAwaitingEcho = text
         emit("compositionend", ["text":text])
     }
     func insertText(_ value: Any, replacementRange: NSRange) {
@@ -148,6 +160,11 @@ final class CageNativeInput: NSView, NSTextInputClient {
         let text = (value as? NSAttributedString)?.string ?? value as? String ?? ""
         let wasMarked = hasMarkedText()
         clear()
+        if !wasMarked, !unmarkedTextAwaitingEcho.isEmpty, text == unmarkedTextAwaitingEcho {
+            unmarkedTextAwaitingEcho = ""
+            return
+        }
+        unmarkedTextAwaitingEcho = ""
         if !wasMarked, text.utf16.count == 1, let scalar = text.unicodeScalars.first,
            scalar.value >= 32, scalar.value <= 126, let event = commandEvent {
             sendKey(event, down: true, text: text)

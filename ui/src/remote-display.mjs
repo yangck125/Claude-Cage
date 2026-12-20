@@ -80,12 +80,16 @@ export function watchPixelRatio(changed, view = window, { interval = 1000 } = {}
 // size is applied. Failed changes get bounded retries even without another
 // window resize. Disposing never starts another request.
 export function displaySizeSync(resize, { onError = () => {}, onSuccess = () => {}, delay = 160 } = {}) {
-  let desired, applied = "", timer, busy = false, disposed = false, retries = 0;
+  let desired, applied = "", timer, busy = false, disposed = false, retries = 0, failed = false;
   const key = (size) => size ? `${size.width}x${size.height}@${size.scale ?? ""}` : "";
   const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(apply, ms); };
   async function apply() {
     timer = null;
-    if (disposed || busy || !desired || key(desired) === applied) return;
+    if (disposed || busy || !desired) return;
+    if (key(desired) === applied) {
+      if (failed) { retries = 0; failed = false; onSuccess(); }
+      return;
+    }
     const target = desired;
     let retryDelay;
     busy = true;
@@ -93,10 +97,11 @@ export function displaySizeSync(resize, { onError = () => {}, onSuccess = () => 
       await resize(target);
       if (!disposed) {
         applied = key(target);
-        if (key(desired) === applied) { retries = 0; onSuccess(); }
+        if (key(desired) === applied) { retries = 0; failed = false; onSuccess(); }
       }
     } catch (error) {
       if (!disposed && key(desired) === key(target)) {
+        failed = true;
         onError(error);
         if (retries < 3) retryDelay = 500 * 2 ** retries++;
       }

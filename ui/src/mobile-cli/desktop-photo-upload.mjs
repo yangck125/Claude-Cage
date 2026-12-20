@@ -104,6 +104,7 @@ export async function uploadDesktopPhoto({
   if (bytes.length > MAX_PNG_BYTES) {
     throw new Error(mobileText("单张图片不能超过 20 MB。"));
   }
+  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   const endpoint = "/" + sessionId + "/upload";
   const started = await request(endpoint, {
     body: { op: "start", size: bytes.length },
@@ -146,6 +147,24 @@ export async function uploadDesktopPhoto({
   }
 }
 
+function waitSettle(ms, signal) {
+  return new Promise(resolve => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export async function uploadDesktopPhotoBatch({
   sessionId,
   items,
@@ -165,6 +184,9 @@ export async function uploadDesktopPhotoBatch({
     onUpdate?.({ active: true, total, current: index + 1, completed, percent: 0, error: "", remaining: items.slice(index) });
     try {
       const bytes = item.bytes ?? await prepare(item.file);
+      if (signal?.aborted) {
+        return { completed, remaining: items.slice(index), aborted: true, error: "" };
+      }
       item.bytes = bytes;
       await uploadDesktopPhoto({
         sessionId,
@@ -172,6 +194,7 @@ export async function uploadDesktopPhotoBatch({
         request,
         signal,
         onProgress: ratio => {
+          if (signal?.aborted) return;
           onUpdate?.({
             active: true,
             total,
@@ -185,7 +208,7 @@ export async function uploadDesktopPhotoBatch({
       });
       completed++;
       if (index + 1 < total && settleMs > 0) {
-        await new Promise(resolve => setTimeout(resolve, settleMs));
+        await waitSettle(settleMs, signal);
       }
     } catch (error) {
       if (signal?.aborted || error?.name === "AbortError") {

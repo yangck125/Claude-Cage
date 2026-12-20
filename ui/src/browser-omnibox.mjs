@@ -142,7 +142,8 @@ export function looksLikeURLInput(raw, { publicOnly = false } = {}) {
       return null;
     }
   }
-  if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^localhost:\d+/i.test(value)) return null;
+  const isHostPort = /^(?:localhost|(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\d])?):\d+(?:[/?#]|$)/i.test(value);
+  if (/^[a-z][a-z\d+.-]*:/i.test(value) && !isHostPort) return null;
   if (value.includes(".") || (!publicOnly && /^localhost(?::\d+)?(?:\/|$)/i.test(value))) {
     try {
       const scheme = /^localhost|^127\./i.test(value) ? "http://" : "https://";

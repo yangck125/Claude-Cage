@@ -328,7 +328,7 @@ function TerminalNote({ closed, children }) {
   return <div className="terminal-note">{children}</div>;
 }
 
-function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState, trackActivity, initialClaudeTitle, onReplayed }) {
+function OpenedTerminalView({ session, visible, focused = true, sidebarResizing, onActivate, onStatus, onControls, onAccountChanged, onLoginTab, onContinued, onClaudeState, trackActivity, initialClaudeTitle, onReplayed }) {
   const tr = useTranslation();
   const { appearance, theme, variant } = useAppearance();
   const box = useRef(),
@@ -356,6 +356,10 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
   visibleRef.current = visible;
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
+  const onActivateRef = useRef(onActivate);
+  onActivateRef.current = onActivate;
+  const codeFontSizeRef = useRef(appearance.codeFontSize);
+  codeFontSizeRef.current = appearance.codeFontSize;
   useEffect(() => {
     setConnected(false);
     setScreenReady(false);
@@ -577,9 +581,10 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     });
     const receive = (content) => {
       if (hostInput.current || paused.current) return;
+      const drop = content?.kind === "drop";
       const generation = inputGeneration;
-      const pasteAllowed = () => generation === inputGeneration && !disposed && visibleRef.current && focusedRef.current &&
-        !hostInput.current && !paused.current && ws.readyState === WebSocket.OPEN;
+      const pasteAllowed = () => generation === inputGeneration && !disposed && visibleRef.current &&
+        (drop || focusedRef.current) && !hostInput.current && !paused.current && ws.readyState === WebSocket.OPEN;
       // Attach rejection immediately, even while another image is in flight.
       const ready = Promise.resolve(content).then(value => ({ value }), error => ({ error }));
       void enqueue(async () => {
@@ -617,6 +622,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     const onDrop = (event) => {
       if (!visibleRef.current || !hasFiles(event.dataTransfer)) return;
       event.preventDefault(); event.stopPropagation();
+      onActivateRef.current?.();
       receive({ files: transferFiles(event.dataTransfer), kind: "drop" });
       terminal.focus();
     };
@@ -709,7 +715,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       if (zoom) {
         event.preventDefault();
         terminal.options.fontSize = zoom === "reset"
-          ? appearance.codeFontSize
+          ? codeFontSizeRef.current
           : Math.max(10, Math.min(26, terminal.options.fontSize + (zoom === "out" ? -1 : 1)));
         resize();
         return false;

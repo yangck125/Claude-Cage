@@ -90,6 +90,46 @@ export function EnvironmentDeviceReset({ status, onConfirm, onOpenProxy }) {
     wasJobRunning.current = running;
   }, [status.job?.running, hostnameJob, hostnameJobId, load]);
 
+  useEffect(() => {
+    if (!hostnameJobId) return;
+    if (hostnameJob?.id === hostnameJobId && !status.job?.running) return;
+    const controller = new AbortController();
+    let timer;
+    const superseded = Boolean(status.job?.id && status.job.id !== hostnameJobId);
+    async function poll() {
+      try {
+        const job = await api(
+          "/agent/jobs/" + encodeURIComponent(hostnameJobId),
+          undefined,
+          "GET",
+          {},
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        if (!job.running) {
+          setHostnameJobId(null);
+          if (!job.error && !job.canceled) setHostnameDraft(null);
+          else if (job.error && hostnameJob?.id !== job.id) setError(job.error);
+          void load();
+          return;
+        }
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        if (failure.status === 404 || failure.status === 410) {
+          setHostnameJobId(null);
+          void load();
+          return;
+        }
+      }
+      timer = setTimeout(poll, 1500);
+    }
+    timer = setTimeout(poll, superseded ? 0 : 1500);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [hostnameJobId, hostnameJob?.id, status.job?.id, status.job?.running, load]);
+
   const quickRetention = tr("快速模式会先保留所选资料。只有环境验证成功且勾选了彻底清理，才会删除恢复批次。");
   const storageRecovery = Boolean(status.storage_recovery?.required);
   const busy = loading || working || generating || Boolean(status.job?.running) || Boolean(hostnameJobId) || Boolean(maintenance.job?.running);

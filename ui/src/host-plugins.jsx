@@ -232,6 +232,18 @@ export function useHostPlugins(active) {
       if (mounted.current) {
         setView(value);
         setLoadError("");
+        if (body.remove) {
+          setMarket(previous => Array.isArray(previous.entries)
+            ? {
+                ...previous,
+                entries: previous.entries.map(item =>
+                  item.name === body.remove
+                    ? { ...item, installed: false, installed_version: "", update: false }
+                    : item,
+                ),
+              }
+            : previous);
+        }
       }
       if (body.install || body.remove || body.restore_default) void loadMarket();
       return true;
@@ -920,6 +932,14 @@ function Detail({ model, name, onConfirm, onPage }) {
   const [tab, setTab] = useState(() => view?.plugins?.find(item => item.name === name)?.needs_settings ? "settings" : "tools");
   const { installed, available } = pluginEntries(model);
   const entry = [...installed, ...available].find(item => item.name === name);
+  const hasSettings = Boolean(entry?.plugin?.settings?.length);
+  const hasContributions = entry ? contributions(entry.plugin || entry.offer).length > 0 : false;
+  const activeTab = (tab === "settings" && !hasSettings) || (tab === "contributions" && !hasContributions)
+    ? "tools"
+    : tab;
+  useEffect(() => {
+    if (entry && activeTab !== tab) setTab(activeTab);
+  }, [entry, activeTab, tab]);
   if (!entry) return (
     <div className="plugin-empty">
       <Blocks size={28} />
@@ -1020,30 +1040,30 @@ function Detail({ model, name, onConfirm, onPage }) {
       {plugin && on && plugin.needs_settings && <div className="plugin-banner" role="status"><CircleAlert size={17} /><div>
         <strong>{tr("插件需要配置")}</strong>
         <p>{tr("请在「设置」中填写必填项，保存后插件会自动启动。")}</p>
-      </div>{tab !== "settings" && <button type="button" onClick={() => setTab("settings")}>{tr("填写设置")}</button>}</div>}
+      </div>{activeTab !== "settings" && <button type="button" onClick={() => setTab("settings")}>{tr("填写设置")}</button>}</div>}
       {plugin?.problem && !plugin.needs_settings && <div className="plugin-banner problem" role="alert"><TriangleAlert size={17} /><div>
         <strong>{plugin.missing_program ? tr("需要本机安装 {0}", plugin.missing_program) : tr("插件无法加载")}</strong>
         <p>{plugin.missing_program ? missingProgramGuide(plugin.missing_program) : plugin.problem}</p>
       </div></div>}
       {offer?.problem && <div className="plugin-banner problem" role="status"><TriangleAlert size={17} /><div><strong>{plugin ? tr("暂时无法更新") : tr("暂时无法安装")}</strong><p>{offer.problem}</p></div></div>}
       <nav className="plugin-tabs" role="tablist" aria-label={tr("{0} 的内容", (info.title))}>
-        <button type="button" role="tab" aria-selected={tab === "tools"} onClick={() => setTab("tools")}>{tr("工具")}<em>{tools.length}</em></button>
-        <button type="button" role="tab" aria-selected={tab === "permissions"} onClick={() => setTab("permissions")}>{plugin ? tr("授权与权限") : tr("权限")}<em>{declared.length}</em></button>
-        {plugin?.settings?.length > 0 && <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => setTab("settings")}>{tr("设置")}<em>{plugin.settings.length}</em></button>}
-        {added.length > 0 && <button type="button" role="tab" aria-selected={tab === "contributions"} onClick={() => setTab("contributions")}>{tr("功能")}<em>{added.length}</em></button>}
+        <button type="button" role="tab" aria-selected={activeTab === "tools"} onClick={() => setTab("tools")}>{tr("工具")}<em>{tools.length}</em></button>
+        <button type="button" role="tab" aria-selected={activeTab === "permissions"} onClick={() => setTab("permissions")}>{plugin ? tr("授权与权限") : tr("权限")}<em>{declared.length}</em></button>
+        {plugin?.settings?.length > 0 && <button type="button" role="tab" aria-selected={activeTab === "settings"} onClick={() => setTab("settings")}>{tr("设置")}<em>{plugin.settings.length}</em></button>}
+        {added.length > 0 && <button type="button" role="tab" aria-selected={activeTab === "contributions"} onClick={() => setTab("contributions")}>{tr("功能")}<em>{added.length}</em></button>}
       </nav>
       <div className="plugin-page-body">
         <div className="plugin-page-main" role="tabpanel">
           {plugin?.settings?.length > 0 && (
-            <PluginSettings key={plugin.name} model={model} plugin={plugin} onConfirm={onConfirm} hidden={tab !== "settings"} />
+            <PluginSettings key={plugin.name} model={model} plugin={plugin} onConfirm={onConfirm} hidden={activeTab !== "settings"} />
           )}
-          {tab === "settings" && plugin?.settings?.length ? null
-          : tab === "contributions" && added.length ? <>
+          {activeTab === "settings" && plugin?.settings?.length ? null
+          : activeTab === "contributions" && added.length ? <>
             <p className="plugin-page-lead">{tr("除了提供给 Claude 的工具，插件还会在应用中添加这些内容。")}</p>
             <ul className="plugin-permission-list">
               {added.map(({ key, icon: Icon, title, text }) => <li key={key}><span><Icon size={17} /></span><div><strong>{title}</strong><p>{text}</p></div></li>)}
             </ul>
-          </> : tab !== "permissions" ? tools.length ? <ul className="plugin-tool-list">
+          </> : activeTab !== "permissions" ? tools.length ? <ul className="plugin-tool-list">
             {tools.map(tool => <li key={tool.name}>
               <span className="plugin-tool-icon"><Wrench size={15} /></span>
               <div><code>{tool.name}</code><p>{toolNotes[tool.name] ? tr(toolNotes[tool.name]) : tool.description || tr("没有说明")}</p></div>
@@ -1266,24 +1286,49 @@ function DraftCard({ draft, model, onConfirm, onPage }) {
   const [kind, setKind] = useState(draft.recommended_kind === "host" ? "host" : "guest");
   const [selectedFile, setSelectedFile] = useState("");
   const [fileState, setFileState] = useState({ loading: false, data: null, error: "" });
+  const fileSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  const prevDigestRef = useRef(draft.digest);
   const installing = busy === `draft-install:${draft.id}`;
   const discarding = busy === `draft-discard:${draft.id}`;
   const title = draft.display_name || pluginTitle({ name: draft.name });
   const added = contributions(draft);
   const declared = draft.permissions || [];
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      fileSeqRef.current++;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (prevDigestRef.current === draft.digest) return;
+    prevDigestRef.current = draft.digest;
+    fileSeqRef.current++;
+    setSelectedFile("");
+    setFileState({ loading: false, data: null, error: "" });
+  }, [draft.digest]);
+
   const openFile = async (relPath) => {
-    if (selectedFile === relPath && fileState.data) {
+    const seq = ++fileSeqRef.current;
+    if (selectedFile === relPath && (fileState.data || fileState.loading)) {
       setSelectedFile("");
+      setFileState({ loading: false, data: null, error: "" });
       return;
     }
     setSelectedFile(relPath);
     setFileState({ loading: true, data: null, error: "" });
     try {
       const data = await readDraftFile(draft.id, relPath);
-      setFileState({ loading: false, data, error: "" });
+      if (mountedRef.current && seq === fileSeqRef.current) {
+        setFileState({ loading: false, data, error: "" });
+      }
     } catch (e) {
-      setFileState({ loading: false, data: null, error: e.message });
+      if (mountedRef.current && seq === fileSeqRef.current) {
+        setFileState({ loading: false, data: null, error: e.message });
+      }
     }
   };
 

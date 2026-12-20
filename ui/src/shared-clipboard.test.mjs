@@ -479,3 +479,50 @@ test("external clipboard revision bumps with identical content or native unchang
     assert.equal(f.sent.length, 1, "native unchanged marker must not send or fail");
   } finally { f.controller.dispose(); }
 });
+
+test("a concurrent stale guest echo during readHost does not leave lastPayload or acknowledgement stale", async () => {
+  const f = fixture({ initial: { text: "old" } });
+  try {
+    await settle();
+    assert.deepEqual(f.sent, [{ text: "old" }]);
+
+    // Host copies "new" while acknowledgements are delayed.
+    f.delayAcks();
+    f.host({ text: "new" });
+    const sync = f.controller.sync();
+    await settle();
+    assert.deepEqual(f.sent.at(-1), { text: "new" });
+
+    // Guest echoes the previous payload "old" before acknowledging "new".
+    f.guest({ text: "old" });
+    await settle();
+    f.acknowledge();
+    await sync;
+
+    // lastPayload must now be "new": copying "old" on the guest must write to the host,
+    // and copying "old" on the host must be sent back to the guest.
+    f.host({ text: "old" });
+    const poll = f.controller.poll();
+    await settle();
+    assert.deepEqual(f.sent.at(-1), { text: "old" }, "host copying old again must not be skipped as stale lastPayload");
+    f.acknowledge();
+    await poll;
+
+    // Also verify when guest echoes the newly sent payload before ack: no redundant echo write and sync completes.
+    f.host({ text: "second" });
+    const secondSync = f.controller.sync();
+    await settle();
+    assert.deepEqual(f.sent.at(-1), { text: "second" });
+    const writesBefore = f.writes.length;
+    f.guest({ text: "second" });
+    f.acknowledge();
+    await secondSync;
+    await settle();
+    assert.equal(f.writes.length, writesBefore, "echo of newly acknowledged payload must not write back to host");
+
+    // Now a subsequent guest copy of "old" must reach the host because lastPayload is "second".
+    f.guest({ text: "old" });
+    await settle();
+    assert.deepEqual(f.writes.at(-1), { text: "old" });
+  } finally { f.controller.dispose(); }
+});

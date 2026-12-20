@@ -187,6 +187,34 @@ function ColorField({ theme, name, value, onChange, onReset, compact = false }) 
     </div>
   );
 }
+const invalidFont = (font) =>
+  typeof font !== "string" || font.length > 200 || /[;{}<>\r\n]/.test(font);
+
+function FontField({ label, ariaLabel, value, placeholder, options, onChange }) {
+  const tr = useTranslation();
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  const invalid = invalidFont(text);
+  return (
+    <label>
+      {label}
+      <InlineSelect
+        editable
+        aria-label={ariaLabel}
+        aria-invalid={invalid}
+        value={text}
+        placeholder={placeholder}
+        onValueChange={(next) => {
+          setText(next);
+          if (!invalidFont(next)) onChange(next);
+        }}
+      >
+        {options.map((name) => <option key={name} value={name} />)}
+      </InlineSelect>
+      {invalid && <small className="theme-color-error">{tr("字体名称无效")}</small>}
+    </label>
+  );
+}
 function ThemeCard({ variant, value, active, onChange, codeFonts }) {
   const tr = useTranslation();
   const [advanced, setAdvanced] = useState(false);
@@ -366,32 +394,26 @@ function ThemeCard({ variant, value, active, onChange, codeFonts }) {
               onChange={(e) => patch({ contrast: Number(e.target.value) })}
             />
           </label>
-          <label>
-            {tr("界面字体")}
-            <InlineSelect editable
-              aria-label={tr("{0}界面字体", label)}
-              value={value.fonts.ui}
-              placeholder={tr("系统默认")}
-              onValueChange={(next) =>
-                patch({ fonts: { ...value.fonts, ui: next } })
-              }
-            >
-              {uiFontSuggestions.map((name) => <option key={name} value={name} />)}
-            </InlineSelect>
-          </label>
-          <label>
-            {tr("代码字体")}
-            <InlineSelect editable
-              aria-label={tr("{0}代码字体", label)}
-              value={value.fonts.code}
-              placeholder={tr("系统等宽字体")}
-              onValueChange={(next) =>
-                patch({ fonts: { ...value.fonts, code: next } })
-              }
-            >
-              {codeFonts.map((name) => <option key={name} value={name} />)}
-            </InlineSelect>
-          </label>
+          <FontField
+            label={tr("界面字体")}
+            ariaLabel={tr("{0}界面字体", label)}
+            value={value.fonts.ui}
+            placeholder={tr("系统默认")}
+            options={uiFontSuggestions}
+            onChange={(next) =>
+              patch({ fonts: { ...value.fonts, ui: next } })
+            }
+          />
+          <FontField
+            label={tr("代码字体")}
+            ariaLabel={tr("{0}代码字体", label)}
+            value={value.fonts.code}
+            placeholder={tr("系统等宽字体")}
+            options={codeFonts}
+            onChange={(next) =>
+              patch({ fonts: { ...value.fonts, code: next } })
+            }
+          />
           {isMac && (
             <label className="appearance-switch">
               <span>{tr("半透明侧栏")}</span>

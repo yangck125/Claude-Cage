@@ -8,7 +8,7 @@ import { BrowserUploads } from "./browser-uploads";
 import { ProjectDialog } from "./project-dialog";
 import { api, nativeAvailable } from "./api";
 import { localizeBackendMessage } from "./backend-message.mjs";
-import { adoptRunningJob, resolveTrackedJob } from "./claude-desktop-job.mjs";
+import { adoptRunningJob, isMissingJobError, resolveTrackedJob, shouldFallbackPollJob } from "./claude-desktop-job.mjs";
 import { SafetyMessage } from "./safety-message";
 import { RemoteView } from "./views";
 import { useWindowVisibility } from "./window-visibility";
@@ -89,6 +89,10 @@ export function ClaudeDesktop({
       setSubmitting(false);
     }
   };
+  const runRef = useRef(null);
+  const refreshRef = useRef(null);
+  refreshRef.current = refresh;
+  runRef.current = run;
   useEffect(() => {
     if (!desktop) return;
     const running = Boolean(desktop.running);
@@ -137,6 +141,49 @@ export function ClaudeDesktop({
     if (next.action === "start") run("start");
     else if (next.action === "refresh") void refresh();
   }, [status.job, jobID]);
+  const needsJobFallback = shouldFallbackPollJob(jobID, status.job);
+  useEffect(() => {
+    if (!needsJobFallback) return;
+    const controller = new AbortController();
+    let disposed = false;
+    let timer;
+    const check = async () => {
+      try {
+        const job = await api(
+          `/agent/jobs/${encodeURIComponent(jobID)}`,
+          undefined,
+          "GET",
+          {},
+          { signal: controller.signal },
+        );
+        if (disposed) return;
+        const next = resolveTrackedJob(jobID, job, true);
+        if (next.action !== "wait" && next.action !== "none") {
+          seenJob.current = next.seenJob;
+          if (next.error) setError(next.error);
+          setJobID(next.jobID);
+          if (next.action === "start") void runRef.current?.("start");
+          else if (next.action === "refresh") void refreshRef.current?.();
+          return;
+        }
+      } catch (e) {
+        if (disposed || controller.signal.aborted) return;
+        if (isMissingJobError(e)) {
+          seenJob.current = false;
+          setJobID("");
+          void refreshRef.current?.();
+          return;
+        }
+      }
+      if (!disposed) timer = setTimeout(check, 1500);
+    };
+    timer = setTimeout(check, 1000);
+    return () => {
+      disposed = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [jobID, needsJobFallback]);
   return (
     <section className="claude-desktop-view" aria-label="Claude Desktop">
       {!nativeAvailable() && <BrowserUploads requests={defaultUploads} onStatus={onStatus} />}
@@ -204,7 +251,7 @@ export function ClaudeDesktop({
               {desktop && (
                 <button
                   className="primary"
-                  disabled={busy || !status.vm_running}
+                  disabled={busy || !status?.vm_running}
                   onClick={() => run(desktop.installed ? "start" : "install")}
                 >
                   {desktop.installed ? (
@@ -218,7 +265,7 @@ export function ClaudeDesktop({
               {desktop?.installed && (
                 <button
                   className="quiet-button"
-                  disabled={busy}
+                  disabled={busy || !status?.vm_running}
                   onClick={() => run("install")}
                 >
                   {tr("更新 / 修复安装")}

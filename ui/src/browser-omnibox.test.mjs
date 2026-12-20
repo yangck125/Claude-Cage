@@ -68,3 +68,20 @@ test("completeDotCom appends .com for bare host labels only", () => {
   assert.equal(completeDotCom("hello world"), null);
   assert.equal(completeDotCom("https://youtube"), null);
 });
+
+test("looksLikeURLInput recognizes host:port while rejecting active and unsupported schemes", () => {
+  assert.equal(looksLikeURLInput("example.com:8080"), "https://example.com:8080/");
+  assert.equal(looksLikeURLInput("example.com:8080/api?v=1"), "https://example.com:8080/api?v=1");
+  assert.equal(looksLikeURLInput("example.com:8080", { publicOnly: true }), "https://example.com:8080/");
+  assert.equal(looksLikeURLInput("dev.local:3000"), "https://dev.local:3000/");
+  assert.equal(looksLikeURLInput("dev.local:3000", { publicOnly: true }), null);
+  assert.equal(looksLikeURLInput("sub-1.app.example.org:8443/login"), "https://sub-1.app.example.org:8443/login");
+  assert.equal(looksLikeURLInput("javascript:alert(1)"), null);
+  assert.equal(looksLikeURLInput("javascript:123"), null);
+  assert.equal(looksLikeURLInput("javascript:123/foo.bar"), null);
+  assert.equal(looksLikeURLInput("file:///etc/passwd"), null);
+  assert.equal(looksLikeURLInput("data:text/html,<h1>hi</h1>"), null);
+  assert.equal(looksLikeURLInput("mailto:user@example.com"), null);
+  assert.equal(looksLikeURLInput("com.example:open"), null);
+  assert.equal(looksLikeURLInput("example.com:99999"), null);
+});

@@ -342,3 +342,34 @@ test("UI font suggestions match each desktop platform", () => {
   assert.ok(uiFontSuggestionsForPlatform({ isWindows: true }).includes("Segoe UI Variable"));
   assert.ok(uiFontSuggestionsForPlatform({}).includes("PingFang SC"));
 });
+
+test("sameTheme returns false without throwing on invalid font characters or malformed themes", () => {
+  const saved = themeDocument("自定义主题", defaultAppearance);
+  const withSemicolon = normalizeAppearance(structuredClone(defaultAppearance));
+  withSemicolon.lightTheme.fonts.ui = "PingFang SC; color: red";
+  assert.equal(sameTheme(saved, withSemicolon), false);
+  assert.equal(sameTheme(withSemicolon, saved), false);
+  const withBrace = normalizeAppearance(structuredClone(defaultAppearance));
+  withBrace.darkTheme.fonts.code = "Menlo { background: black }";
+  assert.equal(sameTheme(saved, withBrace), false);
+  assert.equal(sameTheme(withBrace, withBrace), false);
+  assert.equal(sameTheme(null, saved), false);
+});
+
+test("switching from accessible presets back to standard presets restores opaqueWindows: false", async () => {
+  const { applyThemePreset } = await import("./appearance-presets.mjs");
+  for (const variant of ["light", "dark"]) {
+    const accessible = applyThemePreset(
+      defaultAppearance[variant + "Theme"],
+      variant,
+      "high-contrast",
+    );
+    assert.equal(accessible.opaqueWindows, true);
+    const standard = applyThemePreset(accessible, variant, "codex");
+    assert.equal(standard.opaqueWindows, false);
+    const colorVision = applyThemePreset(standard, variant, "color-vision");
+    assert.equal(colorVision.opaqueWindows, true);
+    const restored = applyThemePreset(colorVision, variant, "solarized");
+    assert.equal(restored.opaqueWindows, false);
+  }
+});

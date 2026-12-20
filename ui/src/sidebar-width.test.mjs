@@ -18,6 +18,7 @@ test("clampSidebarWidth enforces min, max, viewport cap and invalid fallbacks", 
   assert.equal(maxSidebarWidth(800), 384);
   assert.equal(clampSidebarWidth(500, 800), 384);
   assert.equal(maxSidebarWidth(360), 172);
+  assert.equal(clampSidebarWidth(undefined, 360), 172);
   assert.equal(maxSidebarWidth(280), MIN_SIDEBAR_WIDTH);
 });
 

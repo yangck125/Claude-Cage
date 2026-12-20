@@ -563,7 +563,8 @@ function Environment({ context, refresh, children }) {
     setHostMenu(null);
     void act(action, async () => {
       if (action === "disconnect") return disconnect();
-      if (candidate?.connection.host_id === menuHost.id) await cancel(candidate);
+      if (candidate?.connection?.host_id === menuHost.id || candidate?.host_id === menuHost.id)
+        await cancel(candidate);
       if (action === "edit") setForm({ host: menuHost });
       else setRemove(menuHost);
     });
@@ -927,6 +928,10 @@ function Environment({ context, refresh, children }) {
           platform={context.client_platform}
           onClose={() => setForm(null)}
           onSaved={async (saved) => {
+            secretForTrust.current = null;
+            if (connection?.connection_id && (!gateway || saved.id === connectionHostID)) {
+              setObsoleteFailure(connection.connection_id);
+            }
             await load();
             setSelected(saved.id);
             setPassword("");

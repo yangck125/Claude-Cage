@@ -129,3 +129,158 @@ test("background silence sleeps the device but preserves a one-sample notificati
   h.queue.render(left, new Float32Array(2880), 48000);
   assert.deepEqual([...left.keys()].filter(i => left[i] !== 0).map(i => [i, left[i]]), [[0, 1 / 32768], [1920, 1 / 32768]]);
 });
+
+function asyncHarness(t) {
+  const h = {
+    now: 0,
+    states: [],
+    sockets: [],
+    pendingSuspends: [],
+    pendingResumes: [],
+    context: null,
+  };
+  h.player = new AudioOutput(state => { h.state = state; h.states.push(state); }, () => {}, {
+    now: () => h.now,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    async api() { return format; },
+    socketURL: path => path,
+    WebSocket: class {
+      constructor() { this.closed = false; h.sockets.push(this); }
+      close() {
+        if (this.closed) return;
+        this.closed = true;
+        this.onclose?.();
+      }
+      header() { this.onmessage({ data: JSON.stringify(format) }); }
+      send(data = new ArrayBuffer(3840)) { this.onmessage({ data }); }
+    },
+    AudioContext: class {
+      constructor() {
+        this.state = "suspended";
+        h.context = this;
+      }
+      audioWorklet = { addModule: async () => {} };
+      createGain() { return { gain: {}, connect() {}, disconnect() {} }; }
+      resume() {
+        return new Promise((resolve, reject) => {
+          h.pendingResumes.push({
+            resolve: () => {
+              this.state = "running";
+              this.onstatechange?.();
+              resolve();
+            },
+            reject: err => reject(err ?? new Error("blocked")),
+          });
+        });
+      }
+      suspend() {
+        return new Promise(resolve => {
+          h.pendingSuspends.push({
+            resolve: () => {
+              this.state = "suspended";
+              this.onstatechange?.();
+              resolve();
+            },
+          });
+        });
+      }
+      async close() { this.state = "closed"; }
+    },
+    AudioWorkletNode: class {
+      port = { postMessage() {} };
+      connect(node) { return node; }
+      disconnect() {}
+    },
+  });
+  t.after(() => h.player.close());
+  return h;
+}
+
+test("waking from sleep while async suspend is in flight keeps the healthy stream alive", async t => {
+  const h = asyncHarness(t);
+  h.player.setActive(true);
+  assert.equal(h.pendingResumes.length, 1);
+  h.pendingResumes.shift().resolve();
+  await flush();
+  assert.equal(h.sockets.length, 1);
+  const [socket] = h.sockets;
+  socket.header();
+
+  // Trigger sleep after 1s of silence: suspend() is now in flight.
+  socket.send();
+  h.now += 1000;
+  socket.send();
+  assert.equal(h.pendingSuspends.length, 1);
+  assert.equal(h.state, "idle");
+
+  // Non-silent PCM wakes playback before suspend() settles.
+  const tone = new ArrayBuffer(3840);
+  new Int16Array(tone)[0] = 42;
+  socket.send(tone);
+  assert.equal(h.pendingResumes.length, 1);
+  assert.equal(h.state, "playing");
+
+  // Stale "suspended" statechange from the earlier suspend() must not kill the socket or mark blocked.
+  h.pendingSuspends.shift().resolve();
+  await flush();
+  assert.equal(socket.closed, false, "stale suspend must not disconnect a woken stream");
+  assert.notEqual(h.state, "blocked");
+
+  h.pendingResumes.shift().resolve();
+  await flush();
+  assert.equal(h.context.state, "running");
+  assert.equal(socket.closed, false);
+  assert.equal(h.state, "playing");
+});
+
+test("quick mute then unmute while async suspend is in flight resumes cleanly without stranding in blocked", async t => {
+  const h = asyncHarness(t);
+  h.player.setActive(true);
+  h.pendingResumes.shift().resolve();
+  await flush();
+  assert.equal(h.sockets.length, 1);
+  assert.equal(h.context.state, "running");
+
+  // Mute starts async suspend(); context.state is still "running" until it settles.
+  h.player.setActive(false);
+  assert.equal(h.pendingSuspends.length, 1);
+  assert.equal(h.context.state, "running");
+
+  // Unmute before suspend() settles must call resume() rather than trusting stale "running".
+  h.player.setActive(true);
+  assert.equal(h.pendingResumes.length, 1, "unmute during pending suspend must queue resume");
+
+  // Earlier suspend() settles first; must not strand in blocked.
+  h.pendingSuspends.shift().resolve();
+  await flush();
+  assert.notEqual(h.state, "blocked");
+
+  // Queued resume() settles and connects a fresh socket.
+  h.pendingResumes.shift().resolve();
+  await flush();
+  assert.equal(h.context.state, "running");
+  assert.equal(h.sockets.length, 2);
+  assert.equal(h.state, "connecting");
+});
+
+test("muting or closing during a pending resume never emits blocked when resume rejects", async t => {
+  const h = asyncHarness(t);
+  h.player.setActive(true);
+  assert.equal(h.pendingResumes.length, 1);
+  h.player.setActive(false);
+  assert.equal(h.state, "idle");
+  h.pendingResumes.shift().reject(new Error("aborted"));
+  await flush();
+  assert.equal(h.state, "idle", "rejected resume after mute must not overwrite idle with blocked");
+
+  h.player.setActive(true);
+  h.pendingSuspends.shift().resolve();
+  await flush();
+  const pendingResume = h.pendingResumes.shift();
+  const countBeforeClose = h.states.length;
+  h.player.close();
+  pendingResume.reject(new Error("closed"));
+  await flush();
+  assert.equal(h.states.length, countBeforeClose, "rejected resume after close must not emit state");
+});

@@ -155,9 +155,11 @@ function App() {
     let timer;
     const load = async () => {
       const expectedCatalog = catalogGeneration.current;
+      let ready = false;
       try {
         const [info, list] = await Promise.all([request("/projects", options), request("/sessions", options)]);
         if (controller.signal.aborted || expectedAccess !== accessGeneration.current || expectedCatalog !== catalogGeneration.current) return;
+        ready = Boolean(info?.ready);
         for (const session of list.sessions || []) archivedSessions.current.delete(session.id);
         setCatalog({ ...info, sessions: (list.sessions || []).map(session => list.notice ? {...session, active:false} : session) }); setGate(""); setError(mobileBackendText(list.notice) || "");
       } catch (error) {
@@ -166,7 +168,7 @@ function App() {
         setError(error.message);
         setCatalog(previous => previous && ({...previous, sessions:previous.sessions.map(session => ({...session, active:false}))}));
       }
-      if (!controller.signal.aborted && (sidebarVisible || current.tool !== "code" || !current.session)) timer = setTimeout(load, 5000);
+      if (!controller.signal.aborted && (sidebarVisible || current.tool !== "code" || !current.session || !ready)) timer = setTimeout(load, 5000);
     };
     void load();
     return () => { clearTimeout(timer); controller.abort(); };
@@ -337,7 +339,7 @@ function App() {
                 : <><h1>{mobileText("设置")}</h1><button className="action secondary" onClick={() => settingsPage("archived")}><Archive size={18} />{mobileText("已归档会话")}</button></>}
             </section>
           : current.displayID
-            ? <RemoteDisplay controls={browserControls} key={current.displayID} id={current.displayID} tool={current.tool} addressSlot={addressSlot}
+            ? <RemoteDisplay controls={browserControls} key={current.displayID} id={current.displayID} tool={current.tool} addressSlot={phoneWorkspace ? addressSlot : null}
               start={openBrowserRequest.current?.id === current.displayID} initialURL={openBrowserRequest.current?.url || ""} visible={visible}
               onBack={leaveDisplay} onReopen={() => selectTool(current.tool, false, openBrowserRequest.current?.url)} />
           : session
@@ -493,6 +495,46 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     void poll();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [fetchSession, visible, refresh, reload, uncertain, session?.paused]);
+  const applyDispatchError = useCallback((error, item) => {
+    const next = reconcileDispatchError({
+      error,
+      item,
+      draft: draftRef.current,
+      queue: queueRef.current,
+      previousConflictId: conflictIdRef.current,
+    });
+    conflictIdRef.current = next.conflictId;
+    if (!next.keepPending) {
+      submission.current = null;
+      setPendingMessage(null);
+    }
+    if (next.draft !== draftRef.current) {
+      draftRef.current = next.draft;
+      setDraft(next.draft);
+    }
+    if (next.queue !== queueRef.current) {
+      queueRef.current = next.queue;
+      setQueue(next.queue);
+    }
+    const nextPaused = next.paused || queuePausedRef.current;
+    if (next.paused && !queuePausedRef.current) {
+      queuePausedRef.current = true;
+      setQueuePaused(true);
+    }
+    if (nextPaused || queueRef.current.length === 0) {
+      waitingTurnIdRef.current = null;
+    } else if (next.keepPending) {
+      waitingTurnIdRef.current = item.request_id;
+    } else {
+      waitingTurnIdRef.current = activeTurnIdForQueue(latest.current, submission.current);
+    }
+    setWaitingSync(next.waitingSync);
+    persistDraftState(draftRef.current, submission.current, queueRef.current, nextPaused, waitingTurnIdRef.current);
+    setUncertain(next.uncertain);
+    setActionError(next.actionError);
+    if (!next.uncertain) setSendProgress("");
+    if (next.reload) setReload((n) => n + 1);
+  }, [persistDraftState]);
   useEffect(() => {
     if (!uncertain || !visible || !ready || session?.paused) return;
     const controller = new AbortController();
@@ -515,11 +557,17 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     void recovering.then(confirmed => {
       if (!controller.signal.aborted && !confirmed) setActionError(mobileText("消息是否送达仍未确认。已自动重连5次，原消息已保留。再次连接后会继续确认，避免重复执行。"));
     }).catch(error => {
-      if (controller.signal.aborted) return;
-      if (accessDenied(error)) onDenied(error); else if ([404,410].includes(error.status)) onMissing(); else setActionError(sessionFailureMessage(error));
+      if (controller.signal.aborted || !live.current) return;
+      if (accessDenied(error)) onDenied(error);
+      else if ([404, 410].includes(error.status)) onMissing();
+      else if (submission.current) applyDispatchError(error, submission.current);
+      else {
+        setUncertain(false);
+        setActionError(sessionFailureMessage(error));
+      }
     }).finally(() => { if (!controller.signal.aborted) { setConfirming(false); setSendProgress(""); } });
     return () => { controller.abort(); setConfirming(false); setSendProgress(""); };
-  }, [id, uncertain, visible, ready, session?.paused, accept, onDenied, onMissing, refresh, reload]);
+  }, [id, uncertain, visible, ready, session?.paused, accept, applyDispatchError, onDenied, onMissing, refresh, reload]);
   const needsConnection = ready && visible && session?.terminal_available && !session.paused && session.can_send === false;
   useEffect(() => {
     if (!needsConnection) { setConnectionError(""); setConnectionProgress(""); return; }
@@ -585,48 +633,9 @@ function Chat({ id, drafts, ready, visible, refresh, headerSlot, onOpenWeb, onDe
     } catch (error) {
       if (!live.current) return;
       if (accessDenied(error)) onDenied(error);
-      else if (submission.current) {
-        const next = reconcileDispatchError({
-          error,
-          item,
-          draft: draftRef.current,
-          queue: queueRef.current,
-          previousConflictId: conflictIdRef.current,
-        });
-        conflictIdRef.current = next.conflictId;
-        if (!next.keepPending) {
-          submission.current = null;
-          setPendingMessage(null);
-        }
-        if (next.draft !== draftRef.current) {
-          draftRef.current = next.draft;
-          setDraft(next.draft);
-        }
-        if (next.queue !== queueRef.current) {
-          queueRef.current = next.queue;
-          setQueue(next.queue);
-        }
-        const nextPaused = next.paused || queuePausedRef.current;
-        if (next.paused && !queuePausedRef.current) {
-          queuePausedRef.current = true;
-          setQueuePaused(true);
-        }
-        if (nextPaused || queueRef.current.length === 0) {
-          waitingTurnIdRef.current = null;
-        } else if (next.keepPending) {
-          waitingTurnIdRef.current = item.request_id;
-        } else {
-          waitingTurnIdRef.current = activeTurnIdForQueue(latest.current, submission.current);
-        }
-        setWaitingSync(next.waitingSync);
-        persistDraftState(draftRef.current, submission.current, queueRef.current, nextPaused, waitingTurnIdRef.current);
-        setUncertain(next.uncertain);
-        setActionError(next.actionError);
-        if (!next.uncertain) setSendProgress("");
-        if (next.reload) setReload((n) => n + 1);
-      }
+      else if (submission.current) applyDispatchError(error, item);
     } finally { actionBusy.current = false; if (live.current) setBusy(false); }
-  }, [id, accept, onDenied, persistDraftState]);
+  }, [id, accept, applyDispatchError, onDenied, persistDraftState]);
   const removeQueued = useCallback((requestId) => {
     const nextQueue = removeQueuedMessage(queueRef.current, requestId);
     queueRef.current = nextQueue;

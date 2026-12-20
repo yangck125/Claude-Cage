@@ -41,6 +41,13 @@ test("macOS keeps Cmd shortcuts in terminal and browser", () => {
   assert.deepEqual(resolveWorkbenchShortcut(cmd(","), ctx), { type: "open-settings" });
   assert.equal(resolveWorkbenchShortcut(ctrl("w"), ctx), null);
   assert.equal(resolveWorkbenchShortcut(ctrl("d"), ctx), null);
+  // Cmd+Option / Cmd+Ctrl belong to guest apps (e.g. VS Code Close All Editors).
+  assert.equal(resolveWorkbenchShortcut(cmd("w", { altKey: true }), ctx), null);
+  assert.equal(resolveWorkbenchShortcut(cmd("l", { altKey: true }), ctx), null);
+  assert.equal(resolveWorkbenchShortcut(cmd("w", { ctrlKey: true }), ctx), null);
+  // Relative tab switch requires at least 2 tabs so single-tab editor keeps Cmd+Shift+[ / ].
+  assert.equal(resolveWorkbenchShortcut(cmd("[", { shiftKey: true }), { ...ctx, switchTabCount: 1 }), null);
+  assert.deepEqual(resolveWorkbenchShortcut(cmd("[", { shiftKey: true }), ctx), { type: "switch-relative", direction: -1 });
 });
 
 test("browser on Windows keeps Ctrl+T/W/L/D/H/Shift+O/Shift+N and rejects Shift variants where unintended", () => {

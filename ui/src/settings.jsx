@@ -108,6 +108,11 @@ const sectionGroups = [
     ["about", "关于", Info],
   ],
 ];
+const normalizeDNSLines = (list) =>
+  Array.isArray(list)
+    ? list.map((line) => String(line ?? "").trim()).filter(Boolean)
+    : [];
+
 export function SettingsPanel({
   current,
   status,
@@ -133,11 +138,24 @@ export function SettingsPanel({
     [jobId, setJobId] = useState(""),
     [submitting, setSubmitting] = useState(false);
   const localMacVM = Boolean(status.local_vm_storage) && !isRemoteClient() && getClientContext().server_platform === "darwin";
+  const prevCurrentRef = useRef(current);
+  const syncDraftAfterJob = useRef(false);
+  const activeJobIdRef = useRef("");
+  useEffect(() => {
+    if (current === prevCurrentRef.current) return;
+    prevCurrentRef.current = current;
+    if (syncDraftAfterJob.current) {
+      syncDraftAfterJob.current = false;
+      setDraft({ ...current });
+    }
+  }, [current]);
   const settingsSnapshot = (value) => {
     const copy = {
       ...value,
       browser_home_url: undefined,
       exit_policy: canonicalExitPolicy(value.exit_policy),
+      dns_fallback_urls: normalizeDNSLines(value.dns_fallback_urls),
+      dns_bootstrap_urls: normalizeDNSLines(value.dns_bootstrap_urls),
     };
     if (!copy.egress_interface) delete copy.egress_interface;
     return JSON.stringify(copy);
@@ -158,14 +176,18 @@ export function SettingsPanel({
     k === "exit_policy"
       ? JSON.stringify(canonicalExitPolicy(draft[k])) !==
         JSON.stringify(canonicalExitPolicy(current[k]))
-      : Array.isArray(draft[k]) || Array.isArray(current[k])
-        ? JSON.stringify(draft[k] ?? []) !== JSON.stringify(current[k] ?? [])
-        : draft[k] !== current[k],
+      : k === "dns_fallback_urls" || k === "dns_bootstrap_urls"
+        ? JSON.stringify(normalizeDNSLines(draft[k])) !==
+          JSON.stringify(normalizeDNSLines(current[k]))
+        : Array.isArray(draft[k]) || Array.isArray(current[k])
+          ? JSON.stringify(draft[k] ?? []) !== JSON.stringify(current[k] ?? [])
+          : draft[k] !== current[k],
   );
   const busy =
     Boolean(status.job?.running) || Boolean(status.storage_recovery?.required) || probing || submitting || Boolean(jobId);
   // Project folders of the other guest systems are always read directly.
   const update = (key, value) => {
+    syncDraftAfterJob.current = false;
     setDraft((p) => ({ ...p, [key]: value }));
     if (["dns_url", "dns_fallback_urls", "dns_public_fallback", "egress_interface"].includes(key)) {
       setProbe(null);
@@ -189,26 +211,83 @@ export function SettingsPanel({
     )
       onClose();
   };
+  const finishJob = (completedId, job) => {
+    if (activeJobIdRef.current !== completedId) return;
+    activeJobIdRef.current = "";
+    setJobId("");
+    if (!job) {
+      syncDraftAfterJob.current = true;
+      onSaved();
+      return;
+    }
+    if (job.error || job.canceled) {
+      if (job.settings_saved) {
+        syncDraftAfterJob.current = true;
+        onSaved();
+      } else {
+        syncDraftAfterJob.current = false;
+      }
+      setStaticDraftOffer(job.recovery === "static-ip-draft-available");
+      setError(job.error || job.message);
+    } else {
+      setStaticDraftOffer(false);
+      syncDraftAfterJob.current = true;
+      onSaved();
+      if (!proxyDirty && !resourceDirty && !accountDirty) onClose();
+    }
+  };
+  const finishJobRef = useRef(finishJob);
+  finishJobRef.current = finishJob;
   useEffect(() => {
     if (jobId && status.job?.id === jobId && !status.job.running) {
-      setJobId("");
-      if (status.job.error || status.job.canceled) {
-        if (status.job.settings_saved) onSaved();
-        setStaticDraftOffer(status.job.recovery === "static-ip-draft-available");
-        setError(status.job.error || status.job.message);
-      } else {
-        setStaticDraftOffer(false);
-        onSaved();
-        if (!proxyDirty) onClose();
-      }
+      finishJobRef.current(jobId, status.job);
     }
   }, [status.job, jobId]);
+  useEffect(() => {
+    if (!jobId) return;
+    if (status.job?.id === jobId && !status.job.running) return;
+    const controller = new AbortController();
+    let timer;
+    const superseded = Boolean(status.job?.id && status.job.id !== jobId);
+    async function poll() {
+      try {
+        const job = await api(
+          "/agent/jobs/" + encodeURIComponent(jobId),
+          undefined,
+          "GET",
+          {},
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        if (!job.running) {
+          finishJobRef.current(jobId, job);
+          return;
+        }
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        if (e.status === 404 || e.status === 410) {
+          finishJobRef.current(jobId, null);
+          return;
+        }
+      }
+      timer = setTimeout(poll, 1500);
+    }
+    timer = setTimeout(poll, superseded ? 0 : 1500);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [jobId, status.job?.id, status.job?.running]);
   const check = async () => {
     setProbing(true);
     setProbeFailed(false);
     setError("");
     try {
-      const result = await api("/settings/probe", draft);
+      const result = await api("/settings/probe", {
+        ...draft,
+        dns_fallback_urls: normalizeDNSLines(draft.dns_fallback_urls),
+        dns_bootstrap_urls: normalizeDNSLines(draft.dns_bootstrap_urls),
+      });
       setProbe(result);
       if (draft.auto_timezone)
         setDraft((previous) => ({ ...previous, timezone: result.timezone }));
@@ -250,10 +329,15 @@ export function SettingsPanel({
     setStaticDraftOffer(false);
     setSubmitting(true);
     try {
-      const payload = { ...draft };
+      const payload = {
+        ...draft,
+        dns_fallback_urls: normalizeDNSLines(draft.dns_fallback_urls),
+        dns_bootstrap_urls: normalizeDNSLines(draft.dns_bootstrap_urls),
+      };
       delete payload.browser_home_url;
       if (saveStaticDraft) payload.save_static_draft = true;
       const result = await api("/settings", payload);
+      activeJobIdRef.current = result.id;
       setJobId(result.id);
     } catch (e) {
       setError(e.message);
@@ -319,8 +403,13 @@ export function SettingsPanel({
                   className={section === id ? "selected" : ""}
                   aria-current={section === id ? "page" : undefined}
                   onClick={async () => {
-                    if (id !== section && accountDirty && !(await onConfirm({ title: "放弃尚未保存的修改？", body: "已保存的资料和密码保持不变。", confirm: "放弃修改" }))) return;
-                    if (id !== section && proxyDirty && !(await onConfirm({ title: "放弃尚未应用的代理修改？", body: "当前代理仍按已应用的链路运行。离开会丢弃这次节点选择。", confirm: "放弃修改" }))) return;
+                    if (id === section) return;
+                    if (accountDirty && !(await onConfirm({ title: "放弃尚未保存的修改？", body: "已保存的资料和密码保持不变。", confirm: "放弃修改" }))) return;
+                    if (proxyDirty && !(await onConfirm({ title: "放弃尚未应用的代理修改？", body: "当前代理仍按已应用的链路运行。离开会丢弃这次节点选择。", confirm: "放弃修改" }))) return;
+                    if (resourceDirty && !(await onConfirm({ title: "放弃尚未保存的修改？", body: "当前环境不会改变。关闭后会丢弃这次表单修改。", confirm: "放弃修改" }))) return;
+                    setAccountDirty(false);
+                    setProxyDirty(false);
+                    setResourceDirty(false);
                     setSection(id);
                   }}
                 >
@@ -467,20 +556,20 @@ export function SettingsPanel({
                       <textarea
                         rows={2}
                         value={(draft.dns_fallback_urls ?? []).join("\n")}
-                        onChange={(e) => update("dns_fallback_urls", e.target.value.split(/\r?\n/))}
+                        onChange={(e) => update("dns_fallback_urls", e.target.value ? e.target.value.split(/\r?\n/) : [])}
                         spellCheck="false"
                         placeholder="https://…/dns-query"
                       />
                     </label>
                     <DNSPreset fallback draft={draft} update={update} disabled={busy} />
-                    <SettingsDNSCheck key={JSON.stringify([draft.dns_url, draft.dns_fallback_urls, draft.dns_public_fallback, draft.dns_bootstrap_urls, draft.egress_interface, current.proxy_revision])}
+                    <SettingsDNSCheck key={JSON.stringify([draft.dns_url, normalizeDNSLines(draft.dns_fallback_urls), draft.dns_public_fallback, normalizeDNSLines(draft.dns_bootstrap_urls), draft.egress_interface, current.proxy_revision])}
                         draft={draft} disabled={busy} />
                     <label>
                       {tr("节点域名解析（每行一个数字 IP 的 DoH，留空使用默认）")}
                       <textarea
                         rows={2}
                         value={(draft.dns_bootstrap_urls ?? []).join("\n")}
-                        onChange={(e) => update("dns_bootstrap_urls", e.target.value.split(/\r?\n/))}
+                        onChange={(e) => update("dns_bootstrap_urls", e.target.value ? e.target.value.split(/\r?\n/) : [])}
                         spellCheck="false"
                         placeholder="https://223.5.5.5/dns-query"
                       />
@@ -904,6 +993,7 @@ export function SettingsPanel({
                       ) {
                         try {
                           const result = await api("/restore", {});
+                          activeJobIdRef.current = result.id;
                           setJobId(result.id);
                         } catch (e) {
                           setError(e.message);
@@ -968,6 +1058,7 @@ export function SettingsPanel({
               <button
                 type="button"
                 onClick={() => {
+                  syncDraftAfterJob.current = false;
                   setDraft({ ...current });
                   setError("");
                   setProbeFailed(false);

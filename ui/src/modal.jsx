@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "./interface-language.mjs";
 
+const modalStack = [];
+
 export function Modal({ title, children, onClose, wide = false, footer, anchor, icon }) {
   const tr = useTranslation();
   const panel = useRef(),
@@ -41,20 +43,22 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor, 
   useEffect(() => {
     const previous = anchor || document.activeElement;
     const current = panel.current;
+    modalStack.push(current);
+    const isTopModal = () =>
+      modalStack.at(-1) === current &&
+      ![...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(
+        (dialog) => !modalStack.includes(dialog),
+      );
     const focusTarget =
       (current.contains(document.activeElement) ? document.activeElement : null) ||
-      current.querySelector("[autofocus]:not([disabled])") ||
+      current.querySelector("[autofocus]:not(:disabled)") ||
       current.querySelector(
-        ':scope > :not(.modal-head) :is(input,textarea,select,button,[tabindex]):not([disabled]):not([tabindex="-1"])',
+        ':scope > :not(.modal-head) :is(input,textarea,select,button,[tabindex]):not(:disabled):not([tabindex="-1"])',
       ) ||
-      current.querySelector("input:not([disabled]),button:not([disabled]),select:not([disabled])");
+      current.querySelector("input:not(:disabled),button:not(:disabled),select:not(:disabled)");
     focusTarget?.focus();
     const key = (e) => {
-      if (
-        [...document.querySelectorAll('[role="dialog"]')].at(-1) !==
-        panel.current
-      )
-        return;
+      if (!isTopModal()) return;
       if (e.key === "Escape") {
         if (e.target.closest('[role="combobox"][aria-expanded="true"]')) return;
         e.preventDefault();
@@ -64,7 +68,7 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor, 
       if (e.key === "Tab") {
         const nodes = [
           ...panel.current.querySelectorAll(
-            'input:not([disabled]),button:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])',
+            'input:not(:disabled),button:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])',
           ),
         ].filter((n) => n.offsetParent !== null);
         if (!nodes.length) return;
@@ -79,15 +83,13 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor, 
       }
     };
     const closeEvent = () => {
-      if (
-        [...document.querySelectorAll('[role="dialog"]')].at(-1) ===
-        panel.current
-      )
-        closeRef.current?.();
+      if (isTopModal()) closeRef.current?.();
     };
     document.addEventListener("cage-close-modal", closeEvent);
     document.addEventListener("keydown", key, true);
     return () => {
+      const index = modalStack.lastIndexOf(current);
+      if (index !== -1) modalStack.splice(index, 1);
       document.removeEventListener("keydown", key, true);
       document.removeEventListener("cage-close-modal", closeEvent);
       previous?.focus?.();

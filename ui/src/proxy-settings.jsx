@@ -111,7 +111,7 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
     [pending, setPending] = useState(""),
     [notice, setNotice] = useState(""),
     [delays, setDelays] = useState({}),
-    [fastest, setFastest] = useState(""),
+    [fastest, setFastest] = useState([]),
     [nodeEdit, setNodeEdit] = useState({ id: "", server: "", port: "" }),
     [connections, setConnections] = useState({ connections: [] }),
     [logs, setLogs] = useState([]),
@@ -138,11 +138,13 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
     failedRefreshJob = useRef(""),
     rememberedRelaysRef = useRef(null),
     measuring = useRef(false),
-    portDirty = useRef(false);
+    portDirty = useRef(false),
+    reloadSeq = useRef(0);
   const reload = async () => {
+    const seq = ++reloadSeq.current;
     const failure = appliedFailure.current;
     const value = await api("/proxy");
-    if (alive.current) {
+    if (alive.current && seq === reloadSeq.current) {
       setProxy(value);
       if (!portDirty.current) setPort(value.port ? String(value.port) : "");
       if (failure && appliedFailure.current === failure && value.network_open) {
@@ -161,7 +163,7 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
   useEffect(() => {
     if (!windowVisible) return;
     const tick = async () => {
-      if (loading.current) return;
+      if (loading.current || mutating.current) return;
       loading.current = true;
       try {
         await reload();
@@ -182,16 +184,19 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
   useEffect(() => {
     if (!windowVisible || (!wantConnections && !wantDiagnostics)) return;
     let cancelled = false;
+    let inFlight = false;
     const tick = async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         if (wantDiagnostics) {
           const result = await api("/proxy/logs");
-          if (!cancelled) setLogs(result.lines);
+          if (!cancelled && alive.current) setLogs(result.lines);
         }
-        if (wantConnections) {
+        if (wantConnections && !cancelled) {
           const result = await api("/proxy/connections"),
             now = Date.now();
-          if (cancelled) return;
+          if (cancelled || !alive.current) return;
           if (latest.current) {
             const seconds = (now - latest.current.time) / 1000;
             if (seconds > 0)
@@ -211,7 +216,9 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
           setConnections(result);
         }
       } catch (e) {
-        if (!cancelled) setError(e.message);
+        if (!cancelled && alive.current) setError(e.message);
+      } finally {
+        inFlight = false;
       }
     };
     tick();
@@ -223,9 +230,10 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
     };
   }, [wantConnections, wantDiagnostics, windowVisible]);
   const busy = Boolean(pending) || Boolean(status.job?.running);
-  const mutate = async (action, input = {}) => {
+  const mutate = async (action, input = {}, { keepForm = false } = {}) => {
     if (mutating.current) return false;
     mutating.current = true;
+    ++reloadSeq.current;
     appliedFailure.current = null;
     failedRefreshJob.current = "";
     setError("");
@@ -236,12 +244,18 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
       let current;
       do {
         await new Promise((resolve) => setTimeout(resolve, 500));
+        if (!alive.current) return false;
         current = (await api("/status")).job;
+        if (!alive.current) return false;
         if (current.id !== job.id)
           throw new Error(tr("操作已被其他任务替代，请查看当前状态"));
       } while (current.running);
-      portDirty.current = false;
+      if (!alive.current) return false;
+      if ((action === "route" || action === "restart") && !current.error) {
+        portDirty.current = false;
+      }
       const updated = await reload();
+      if (!alive.current) return false;
       await onApplied();
       if (current.error) {
         if (current.settings_saved) {
@@ -251,8 +265,10 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
         throw new Error(current.error);
       }
       if (alive.current) {
-        setForm(null);
-        setManual(emptyManual);
+        if (!keepForm) {
+          setForm(null);
+          setManual(emptyManual);
+        }
         if (action === "route" || action === "select") {
           setRouteDraft(null);
         }
@@ -300,6 +316,7 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
           if (action === "import" && needsMigration) setTab("nodes");
         }
         setDelays({});
+        setFastest([]);
         setRouteTest(null);
         if (action === "import-local" && !input.confirm_refresh) {
           setTab("nodes");
@@ -375,7 +392,7 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
       // A small worker pool bounds probes without changing the selected group.
       let index = 0;
       const timings = {};
-      if (ids.length > 1) setFastest("");
+      if (ids.length > 1) setFastest([]);
       await Promise.all(
         Array.from({ length: Math.min(4, ids.length) }, async () => {
           while (index < ids.length && alive.current) {
@@ -397,8 +414,11 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
       // Offer the fastest node as a draft only; applying it stays explicit and
       // runs the usual exit and network checks.
       if (ids.length > 1 && alive.current) {
-        const best = Object.entries(timings).sort((a, b) => a[1] - b[1])[0];
-        setFastest(best ? best[0] : "");
+        setFastest(
+          Object.entries(timings)
+            .sort((a, b) => a[1] - b[1])
+            .map(([id]) => id),
+        );
       }
     } finally {
       measuring.current = false;
@@ -469,14 +489,19 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
       // A local source is updated in place from new YAML; node IDs, the
       // selection and exit rules follow unchanged node names (#507).
       const id = form.id, content = form.content;
-      if (await mutate("edit", value)) await refreshSource({ id, content });
+      if (await mutate("edit", value, { keepForm: true })) await refreshSource({ id, content });
       return;
     }
     mutate(form.id ? "edit" : "import", value);
   };
   const editNodeAddress = () => {
-    const port = Number(nodeEdit.port);
-    if (!nodeEdit.id || !nodeEdit.server.trim() || !Number.isInteger(port) || port < 1 || port > 65535) return;
+    const rawPort = String(nodeEdit.port ?? "").trim();
+    const port = Number(rawPort);
+    if (!nodeEdit.id || !nodeEdit.server.trim()) return;
+    if (!rawPort || !Number.isInteger(port) || port < 1 || port > 65535) {
+      setError(tr("节点端口应为 1–65535"));
+      return;
+    }
     mutate("edit-node", { id: form.id, node_id: nodeEdit.id, server: nodeEdit.server.trim(), server_port: port });
   };
   const sources = proxy?.sources || [];
@@ -707,6 +732,11 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
   const showRegionBar = regionGroups.length > 1;
   const showGroupedList = !activeRegion && regionGroups.length > 1;
   const measurable = nodes.filter((node) => !node.blocked_reason);
+  const fastestEligible =
+    fastest.find((id) => {
+      const node = allNodes.find((n) => n.id === id);
+      return node && !node.blocked_reason && (isChainMode || !node.relay_required);
+    }) || "";
   const firstMissingHop = routeValidation.firstInvalidHop;
   const hop0EligibleVisible = isChainMode
     ? nodes.filter((n) => !n.blocked_reason && !n.relay_required && !hop0Claimed.has(n.id))
@@ -1733,14 +1763,14 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
                     : hop0AllVisibleSelected ? tr("移出中转 1") : tr("全选当前为中转 1")}
                 </button>
               )}
-              {fastest && fastest !== draftExitID && allNodes.some((n) => n.id === fastest) && (
+              {fastestEligible && fastestEligible !== draftExitID && (
                 <button
                   disabled={busy}
                   title={tr("把测速最快的节点设为待应用的出口；点击「应用代理」后才会切换并重新检查网络")}
-                  onClick={() => updateExitHop(fastest)}
+                  onClick={() => updateExitHop(fastestEligible)}
                 >
                   <Check size={14} />
-                  {tr("选用最快：{0}", routeName(fastest))}
+                  {tr("选用最快：{0}", routeName(fastestEligible))}
                 </button>
               )}
             </div>
@@ -2148,6 +2178,9 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
               {form.id && !form.remote && (() => {
                 const source = proxy.sources.find((src) => src.id === form.id);
                 const nodesOfSource = source?.nodes.filter((node) => !node.multiple_endpoints) ?? [];
+                const rawPort = String(nodeEdit.port ?? "").trim();
+                const parsedPort = Number(rawPort);
+                const portValid = Boolean(rawPort) && Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535;
                 return (
                   <>
                     {nodesOfSource.length > 0 && <div className="proxy-node-edit">
@@ -2175,16 +2208,20 @@ export function ProxySettings({ status, onApplied, onConfirm, onDirty, onSetupSt
                         </label>
                         <label>
                           {tr("端口")}
-                          <input inputMode="numeric" value={nodeEdit.port} disabled={busy} onChange={(e) => setNodeEdit({ ...nodeEdit, port: e.target.value })} />
+                          <input inputMode="numeric" aria-invalid={Boolean(rawPort) && !portValid} value={nodeEdit.port} disabled={busy} onChange={(e) => setNodeEdit({ ...nodeEdit, port: e.target.value })} />
                         </label>
                       </div>
+                      {Boolean(rawPort) && !portValid && (
+                        <p role="alert" className="proxy-source-error">{tr("节点端口应为 1–65535")}</p>
+                      )}
                       <p className="field-help">{tr("只修改服务器和端口，认证信息与协议参数保持不变；修改后需重新通过出口检查。")}</p>
-                      <button type="button" disabled={busy || !nodeEdit.id || !nodeEdit.server.trim() || !nodeEdit.port} onClick={editNodeAddress}>
+                      <button type="button" disabled={busy || !nodeEdit.id || !nodeEdit.server.trim() || !portValid} onClick={editNodeAddress}>
                         {tr("保存地址")}
                       </button>
                     </div>}
                     <p className="field-help">{tr("可粘贴或选择新的 YAML 更新此来源；名称不变的节点保留选择与出口规则。留空则只修改名称。")}</p>
                     <ProxyYAMLInput
+                      key={form.id}
                       content={form.content}
                       disabled={busy}
                       onReadingChange={setReadingFile}

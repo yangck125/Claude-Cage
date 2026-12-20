@@ -20,9 +20,10 @@ export function useMaintenanceJob(storageKey, currentJob) {
     if (!running || currentJob.id === id) lastSeen.current = currentJob.id;
     if (currentJob.running && currentJob.id !== id && !running) {
       setReadError("");
+      try { sessionStorage.setItem(storageKey, currentJob.id); } catch { /* The live receipt is still available. */ }
       setReceipt(currentJob);
     }
-  }, [currentJob, id, running]);
+  }, [currentJob, id, running, storageKey]);
 
   useEffect(() => {
     if (!id || !running) return;
@@ -34,11 +35,14 @@ export function useMaintenanceJob(storageKey, currentJob) {
         if (controller.signal.aborted) return;
         setReadError("");
         setReceipt(next);
-        if (!next.running) return;
+        if (!next.running) {
+          try { sessionStorage.removeItem(storageKey); } catch { /* Session storage may be disabled. */ }
+          return;
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
         setReadError(error.message);
-        if (error.status === 410) {
+        if (error.status === 404 || error.status === 410) {
           try { sessionStorage.removeItem(storageKey); } catch { /* Session storage may be disabled. */ }
           setReceipt(null);
           return;

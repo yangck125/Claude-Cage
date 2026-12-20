@@ -54,7 +54,11 @@ export function AppearanceProvider({ children }) {
         .then((value) => {
           if (live) {
             setAppearance(normalizeAppearance(value));
-            localStorage.setItem("cage-appearance", JSON.stringify(value));
+            try {
+              localStorage.setItem("cage-appearance", JSON.stringify(value));
+            } catch {
+              /* Local cache is best-effort. */
+            }
           }
         })
         .catch((e) => {
@@ -149,7 +153,11 @@ export function AppearanceProvider({ children }) {
         if (id !== revision.current) return;
         try {
           await api("/appearance", next);
-          localStorage.setItem("cage-appearance", JSON.stringify(next));
+          try {
+            localStorage.setItem("cage-appearance", JSON.stringify(next));
+          } catch {
+            /* Local cache is best-effort. */
+          }
           if (id === revision.current) setSaving(false);
           return true;
         } catch (e) {

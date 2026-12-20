@@ -85,6 +85,14 @@ enum NativeInputTests {
         precondition(input.handle(["operation":"activate", "owner":activeOwner, "x":40.0, "y":60.0, "height":20.0]))
         input.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         precondition(input.hasMarkedText() && input.owner == activeOwner && window.firstResponder === input)
+        web.scripts.removeAll()
+        input.unmarkText()
+        let committedScripts = web.scripts.count
+        input.insertText("ni", replacementRange: NSRange(location: NSNotFound, length: 0))
+        precondition(web.scripts.count == committedScripts, "input-source switch echoed marked text")
+        input.insertText("英", replacementRange: NSRange(location: NSNotFound, length: 0))
+        precondition(web.scripts.count == committedScripts + 1 && web.scripts.last?.contains("\"kind\":\"input\"") == true,
+                     "text after input-source switch was swallowed")
         let replacement = RecordingWebView(frame: window.contentView!.bounds)
         window.contentView!.addSubview(replacement)
         input.configure(web: replacement)

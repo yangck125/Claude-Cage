@@ -161,10 +161,10 @@ export function TailscalePanel({ status, onOpenLogin, onOpenBrowser, onInstall, 
               autoComplete="off"
               maxLength={256}
             />
-            <button className="quiet-button" disabled={busy || controlURL.trim() === (state?.control_url || "")} onClick={() => saveControlServer(controlURL)}>
+            <button className="quiet-button" disabled={!ready || busy || controlURL.trim() === (state?.control_url || "")} onClick={() => saveControlServer(controlURL)}>
               {state?.enabled ? tr("保存并切换") : tr("保存")}
             </button>
-            {state?.control_url && <button className="quiet-button" disabled={busy} onClick={() => saveControlServer("")}>
+            {state?.control_url && <button className="quiet-button" disabled={!ready || busy} onClick={() => saveControlServer("")}>
               {tr("恢复官方服务")}
             </button>}
           </div>

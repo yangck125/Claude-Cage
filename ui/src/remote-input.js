@@ -38,7 +38,8 @@ export function installRemoteInput(
     preview,
     caretState,
     caretKnown = false,
-    caretTimer,
+    caretTimer = null,
+    caretPolling = false,
     caretWait = caretPollFast,
     lastAction = Date.now(),
     caretPending = false,
@@ -209,21 +210,34 @@ export function installRemoteInput(
       updateNative({ x, y, height });
     } catch {} finally { caretPending = false; }
   };
+  const scheduleCaretPoll = (delay) => {
+    clearTimeout(caretTimer);
+    caretTimer = null;
+    if (disposed) return;
+    caretTimer = setTimeout(pollCaret, delay);
+  };
   const pollCaret = async () => {
-    if (focused()) await syncCaret();
+    caretTimer = null;
+    if (disposed || caretPolling) return;
+    caretPolling = true;
+    try {
+      if (focused()) await syncCaret();
+    } finally {
+      caretPolling = false;
+    }
     if (disposed) return;
     caretWait = caretPollDelay(Date.now() - lastAction);
-    caretTimer = setTimeout(pollCaret, caretWait);
+    scheduleCaretPoll(caretWait);
   };
-  if (caretRect) caretTimer = setTimeout(pollCaret, 0);
+  if (caretRect) scheduleCaretPoll(0);
   const acted = () => {
     lastAction = Date.now();
     // A slow wait scheduled while the viewer was quiet must not delay the
     // readings that follow their input.
     if (!caretRect || disposed || caretWait <= caretPollFast) return;
-    clearTimeout(caretTimer);
     caretWait = caretPollFast;
-    caretTimer = setTimeout(pollCaret, caretWait);
+    if (caretPolling) return;
+    scheduleCaretPoll(caretWait);
   };
   const bounds = container.getBoundingClientRect();
   position(bounds.left + 12, bounds.top + 12);
@@ -907,6 +921,7 @@ export function installRemoteInput(
       deactivateNative();
       clearTimeout(copyTimer);
       clearTimeout(caretTimer);
+      caretTimer = null;
       release();
       listeners.forEach((remove) => remove());
       transport.setKeyboardTarget(null);

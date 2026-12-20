@@ -39,12 +39,13 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
   const [terminalState, setTerminalState] = useState(createTerminalLayoutState);
   const active = layout.active;
   const { groups: rawGroups, restored, canEdit, canReconcile, canPersist } = terminalLayoutView(terminalState, scope, tabsScope);
-  const available = useMemo(()=>terminalPaneIDs(tabs),[tabs]);
+  const terminalKey = [...terminalPaneIDs(tabs)].sort().join("\n");
+  const available = useMemo(() => new Set(terminalKey ? terminalKey.split("\n") : []), [terminalKey]);
   // Never render panes absent from this window, but retain unknown IDs in the
   // persisted tree: a different window may have a newer terminal catalog.
   const terminalGroups = useMemo(()=>reconcileSplits(rawGroups,available),[rawGroups,available]);
   const ownership = useRef(null);
-  if (ownership.current?.scope !== scope) ownership.current = { scope, saving:false, known:null };
+  if (ownership.current?.scope !== scope) ownership.current = { scope, saving:false, known:null, hydrated:false, lastAvailable:null };
   const visit = ownership.current;
   visit.tabsScope = tabsScope;
   const setTerminalGroups = useCallback((update,force=false) => {
@@ -96,21 +97,22 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
     const previousIDs = visit.known;
     if (!previousIDs) {
       visit.known = new Set(available);
-      return;
-    }
-    // The first hydrated tree may name panes this window has not seen yet.
-    // Give them one catalog cycle before treating them as closed, so a peer
-    // window's newer write is not deleted during recovery.
-    if (restored && !visit.hydrated) {
+      visit.lastAvailable = available;
+    } else if (restored && !visit.hydrated) {
+      // The first hydrated tree may name panes this window has not seen yet.
+      // Give them one catalog cycle before treating them as closed, so a peer
+      // window's newer write is not deleted during recovery.
       visit.hydrated = true;
       visit.known = new Set([...previousIDs, ...storedPaneIDs(rawGroups)]);
-      return;
+      visit.lastAvailable = available;
+    } else if (available !== visit.lastAvailable) {
+      visit.lastAvailable = available;
+      visit.known = available;
+      // Only remove IDs that disappeared from a catalog owned by this visit.
+      // Merely not knowing a pane yet is not evidence it was closed.
+      const closed = new Set([...previousIDs].filter(id=>!available.has(id)));
+      if (closed.size) setTerminalGroups(previous=>removeTerminalPanes(previous,closed),true);
     }
-    visit.known = available;
-    // Only remove IDs that disappeared from a catalog owned by this visit.
-    // Merely not knowing a pane yet is not evidence it was closed.
-    const closed = new Set([...previousIDs].filter(id=>!available.has(id)));
-    if (closed.size) setTerminalGroups(previous=>removeTerminalPanes(previous,closed),true);
     if (canReconcile) {
       const next = reconcileTerminalLayout(rawGroups,available,layout);
       if (next.neighbor) setLayout(previous => previous.active === active ? { active: next.neighbor } : previous);

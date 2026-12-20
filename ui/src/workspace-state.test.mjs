@@ -14,6 +14,7 @@ import {
   sameState,
   shellTabLabels,
   shouldShowBrowserError,
+  splitTab,
   tabName,
   togglePinnedProject,
 } from "./workspace-state.mjs";
@@ -38,6 +39,8 @@ test("live names reserve their terminal number per project and never overwrite s
   assert.deepEqual(titles(), ["Terminal", "Terminal 2", "Terminal 3", "Terminal"]);
   tabs[1].claudeName = "项目检查";
   assert.deepEqual(titles(), ["Terminal", "项目检查", "Terminal 3", "Terminal"]);
+  const customSaved = { ...saved, "4": { title: "我的终端" } };
+  assert.equal(shellTabLabels(tabs, customSaved)["4"].title, "我的终端");
   delete tabs[1].claudeName;
   assert.equal(titles()[1], "Terminal 2");
   assert.equal(saved["4"], undefined);
@@ -180,4 +183,17 @@ test("projectSaveOpens skips activation only for a direct sidebar edit", () => {
   assert.equal(projectSaveOpens("browse", "/p/b"), true);
   assert.equal(projectSaveOpens("browse", ""), true);
   assert.equal(projectSaveOpens("edit", ""), true);
+});
+
+test("splitTab never pairs a dragged tab with a browser-settings tab", () => {
+  const tabs = [
+    { id: "web:1", kind: "web" },
+    { id: "settings:1", kind: "browser-settings" },
+  ];
+  assert.deepEqual(splitTab({ active: "web:1" }, tabs, "web:1", "left"), { active: "web:1" });
+  assert.deepEqual(splitTab({ active: "web:1" }, [...tabs, { id: "web:2", kind: "web" }], "web:1", "left"), {
+    active: "web:1",
+    other: "web:2",
+    side: "left",
+  });
 });

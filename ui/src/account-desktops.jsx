@@ -222,7 +222,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
       } else {
         const closingOnly = panesRef.current.length === 1 && panesRef.current[0].id === account.id;
         setPanes((old) => removeDesktopPane(old, account.id));
-        if (closingOnly) onHide();
+        if (closingOnly && visibleRef.current) onHideRef.current?.();
       }
       await refresh();
       if (action !== "stop") focus(account.id);
@@ -288,7 +288,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
           } else {
             const closingOnly = panesRef.current.length === 1 && panesRef.current[0].id === account.id;
             setPanes((old) => removeDesktopPane(old, account.id));
-            if (closingOnly) onHideRef.current?.();
+            if (closingOnly && visibleRef.current) onHideRef.current?.();
           }
           await refresh();
         } finally {
@@ -635,6 +635,7 @@ export function DesktopPane({
   onFocus,
   keyboard,
   systemClipboard = true,
+  clipboardYielded = false,
   onStatus,
   onFallback,
   onControl,
@@ -655,6 +656,7 @@ export function DesktopPane({
     visible,
     windowVisible,
     native: nativeAvailable(),
+    yielded: clipboardYielded,
   });
   const clipboardVisibleRef = useRef(clipboardState.pollingVisible);
   clipboardVisibleRef.current = clipboardState.pollingVisible;
@@ -985,6 +987,7 @@ export const DesktopPanes = forwardRef(function DesktopPanes(
     windowVisible = true,
     keyboard,
     systemClipboard = true,
+    clipboardYielded = false,
     uploads = [],
     status,
     onProjectOpened,
@@ -1178,6 +1181,7 @@ export const DesktopPanes = forwardRef(function DesktopPanes(
             onFocus={() => setFocusedID(a.id)}
             keyboard={keyboard}
             systemClipboard={systemClipboard}
+            clipboardYielded={clipboardYielded}
             onStatus={onStatus}
             onFallback={onFallback}
             onControl={setControl}

@@ -1,13 +1,24 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 // Both desktop and mobile mount the list outside scroll/overflow containers.
-export function useSelectPopup(visible, control, list, count) {
+export function useSelectPopup(visible, control, list, count, onDismiss) {
   const [position, setPosition] = useState(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
   useLayoutEffect(() => {
     if (!visible) return;
     const place = () => {
+      if (!control.current || !list.current) return;
       const rect = control.current.getBoundingClientRect();
       const style = getComputedStyle(control.current);
+      if (
+        !control.current.isConnected ||
+        (control.current.offsetParent === null && style.position !== "fixed") ||
+        (rect.width === 0 && rect.height === 0)
+      ) {
+        dismissRef.current?.();
+        return;
+      }
       const gap = 4, margin = 8;
       const below = window.innerHeight - rect.bottom - gap - margin;
       const above = rect.top - gap - margin;
@@ -22,7 +33,7 @@ export function useSelectPopup(visible, control, list, count) {
     const scroll = event => { if (!list.current?.contains(event.target)) place(); };
     place();
     const observer = new ResizeObserver(place);
-    observer.observe(control.current);
+    if (control.current) observer.observe(control.current);
     window.addEventListener("resize", place);
     document.addEventListener("scroll", scroll, true);
     return () => { observer.disconnect(); window.removeEventListener("resize", place); document.removeEventListener("scroll", scroll, true); };

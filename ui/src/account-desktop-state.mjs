@@ -98,8 +98,8 @@ export function reconcileAccountDesktopPanes(oldPanes, catalog, viewingDefault =
   return updated;
 }
 
-export function desktopClipboardState({ ready, focused, visible, windowVisible, native }) {
-  const connected = Boolean(ready && focused && native);
+export function desktopClipboardState({ ready, focused, visible, windowVisible, native, yielded = false }) {
+  const connected = Boolean(ready && focused && native && !yielded);
   return {
     connected,
     pollingVisible: Boolean(connected && visible && windowVisible),

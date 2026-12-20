@@ -19,7 +19,7 @@ export const clipboardReconnectDelay = failures => Math.min(1500 * 2 ** Math.max
 export function shareClipboard({ connect, native, onStatus, setActive, interval = 300, schedule = setTimeout, isVisible = () => true }) {
   let socket, timer, retry, disposed = false, revision, generation = 0, guestReady = false, guestSession, failures = 0;
   let visible = Boolean(isVisible());
-  let polling, writes = Promise.resolve(), lastPayload = "", serial = 0, errorShown = false, acknowledgedRevision;
+  let polling, writes = Promise.resolve(), pendingWrites = 0, writeVersion = 0, lastPayload = "", serial = 0, errorShown = false, acknowledgedRevision;
   // A host copy that was read but never reached the guest. The native side
   // may already count it as seen, so the next read asks for it in full.
   let undelivered = false;
@@ -40,10 +40,10 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
   };
   const disconnected = () => new Error("剪贴板连接已变化，请确认客机已连接后重新粘贴。");
   const invalidateSession = () => {
-    generation++; sessionGeneration++;
+    generation++; sessionGeneration++; writeVersion++;
     sessionController.abort(); sessionController = new AbortController();
     guestReady = false; revision = undefined; acknowledgedRevision = undefined; deferredFiles = undefined; lastPayload = "";
-    polling = undefined; writes = Promise.resolve();
+    polling = undefined; writes = Promise.resolve(); pendingWrites = 0;
     for (const pending of acknowledgements.values()) pending.reject();
     acknowledgements.clear();
     setActive(false);
@@ -73,7 +73,7 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
   // the native shell to report a file selection without opening its files.
   const readHost = async (initial = false, explicit = false) => {
     if (disposed || !guestReady || socket?.readyState !== 1) return;
-    const currentSocket = socket, currentGeneration = generation, session = sessionGeneration;
+    const currentSocket = socket, currentGeneration = generation, currentWriteVersion = writeVersion, session = sessionGeneration;
     let releaseFiles = () => {};
     try {
       const current = await native("clipboardRevision");
@@ -105,10 +105,12 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
       if (!content) throw new Error("Clipboard content unavailable");
       const encoded = JSON.stringify(content);
       if (initial || encoded !== lastPayload) await send(currentSocket, content);
-      if (disposed || !guestReady || socket !== currentSocket || currentGeneration !== generation) return;
-      if (deferred) deferredFiles = value.revision;
-      else acknowledgedRevision = value.revision;
-      lastPayload = encoded;
+      if (disposed || !guestReady || socket !== currentSocket || session !== sessionGeneration) return;
+      if (currentWriteVersion === writeVersion) {
+        if (deferred) deferredFiles = value.revision;
+        else acknowledgedRevision = value.revision;
+        lastPayload = encoded;
+      }
       undelivered = false;
       setActive(true);
       errorShown = false;
@@ -147,9 +149,16 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
       acknowledgements.get(value.ack)?.resolve(); acknowledgements.delete(value.ack); return;
     }
     if (value.error) { warn(); socket?.close(); return; }
-    const content = payload(value), sequence = ++generation, currentSocket = socket, session = sessionGeneration;
+    const content = payload(value);
     if (!content) return;
+    const encoded = JSON.stringify(content);
     const releaseFiles = retainFiles(content);
+    if (pendingWrites === 0 && encoded === lastPayload) {
+      releaseFiles();
+      return;
+    }
+    const sequence = ++generation, currentSocket = socket, session = sessionGeneration;
+    pendingWrites++;
     writes = writes.then(async () => {
       if (disposed || !guestReady || socket !== currentSocket || sequence !== generation) return;
       const current = await native("clipboardRevision");
@@ -159,16 +168,20 @@ export function shareClipboard({ connect, native, onStatus, setActive, interval 
         void poll().catch(warn);
         return;
       }
-      if (JSON.stringify(content) === lastPayload) return;
+      if (encoded === lastPayload) return;
       const result = await native("clipboardSyncWrite", { ...content, revision });
       if (disposed || socket !== currentSocket || session !== sessionGeneration) return;
       if (result.superseded) { void poll().catch(warn); return; }
+      writeVersion++;
       revision = result.revision;
       acknowledgedRevision = result.revision;
-      lastPayload = JSON.stringify(content);
+      lastPayload = encoded;
     }).catch(() => {
       if (session === sessionGeneration) warn();
-    }).finally(releaseFiles);
+    }).finally(() => {
+      if (session === sessionGeneration) pendingWrites--;
+      releaseFiles();
+    });
   };
   const startTimer = () => {
     if (disposed || timer !== undefined || !visible || socket?.readyState !== 1) return;

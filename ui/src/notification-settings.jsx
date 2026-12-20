@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Bell, BellOff, CheckCircle2, ExternalLink, LoaderCircle, Send } from "lucide-react";
 import { api, native, nativeAvailable } from "./api";
 import { InlineSelect } from "./inline-select";
@@ -31,6 +31,14 @@ export function NotificationSettings({ onUpdated }) {
   const [systemStatus, setSystemStatus] = useState(null);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
+  const saveSeq = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const refreshSystemStatus = async () => {
     if (nativeAvailable()) {
@@ -76,6 +84,8 @@ export function NotificationSettings({ onUpdated }) {
   }, []);
 
   const persist = async (patch) => {
+    const seq = ++saveSeq.current;
+    const previous = prefs;
     const next = normalizeNotificationPreferences({ ...prefs, ...patch });
     setPrefs(next);
     setSaving(true);
@@ -83,6 +93,7 @@ export function NotificationSettings({ onUpdated }) {
     setFeedback("");
     try {
       const saved = normalizeNotificationPreferences(await api("/client/notifications", next));
+      if (!mounted.current || seq !== saveSeq.current) return;
       setPrefs(saved);
       onUpdated?.(saved);
       window.dispatchEvent(new CustomEvent("cage-notification-preferences", { detail: saved }));
@@ -91,9 +102,11 @@ export function NotificationSettings({ onUpdated }) {
         await requestPermission();
       }
     } catch (e) {
+      if (!mounted.current || seq !== saveSeq.current) return;
+      setPrefs(previous);
       setError(e.message || tr("无法保存通知设置，请重试。"));
     } finally {
-      setSaving(false);
+      if (mounted.current && seq === saveSeq.current) setSaving(false);
     }
   };
 

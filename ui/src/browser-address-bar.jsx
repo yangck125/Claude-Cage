@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Globe2, History, ScanEye, Search, Star, AppWindow } from "lucide-react";
 import { api } from "./api";
 import {
@@ -19,6 +19,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
   const [favorites, setFavorites] = useState([]);
   const [history, setHistory] = useState([]);
   const [composing, setComposing] = useState(false);
+  const [selectionNonce, setSelectionNonce] = useState(0);
   const inputRef = useRef(null);
   const wrapRef = useRef(null);
   const pendingSelection = useRef(null);
@@ -26,6 +27,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
   const lastFavoritesFetch = useRef(0);
 
   useEffect(() => {
+    pendingSelection.current = null;
     setAddress(url);
     setTyped("");
     setOpen(false);
@@ -80,7 +82,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
     });
   }, [open, typed, tabs, favorites, history, tab.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pendingSelection.current || !inputRef.current) return;
     const { start, end } = pendingSelection.current;
     pendingSelection.current = null;
@@ -89,7 +91,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
     } catch {
       /* Ignore selection errors on unfocused inputs. */
     }
-  }, [address]);
+  }, [address, typed, selectionNonce]);
 
   useEffect(() => {
     if (activeIndex >= suggestions.length) setActiveIndex(-1);
@@ -108,6 +110,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
   }, [open]);
 
   const commitItem = (item) => {
+    pendingSelection.current = null;
     setOpen(false);
     setActiveIndex(-1);
     setTyped("");
@@ -126,6 +129,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
     const inputType = event.nativeEvent?.inputType || "";
     const isDelete = inputType.startsWith("delete");
     const caretAtEnd = event.target.selectionStart === next.length;
+    pendingSelection.current = null;
     setTyped(next);
     setActiveIndex(-1);
     setOpen(Boolean(next.trim()));
@@ -143,6 +147,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
       const completion = findInlineCompletion(next, nextSuggestions);
       if (completion && completion.text.length > next.length) {
         pendingSelection.current = { start: next.length, end: completion.text.length };
+        setSelectionNonce((n) => n + 1);
         setAddress(completion.text);
         return;
       }
@@ -156,6 +161,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
       const completed = completeDotCom(typed || address);
       if (completed) {
         event.preventDefault();
+        pendingSelection.current = null;
         setOpen(false);
         setActiveIndex(-1);
         setAddress(completed);
@@ -166,6 +172,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
     }
     if (event.key === "ArrowDown" && suggestions.length) {
       event.preventDefault();
+      pendingSelection.current = null;
       const nextIndex = (activeIndex + 1) % suggestions.length;
       setActiveIndex(nextIndex);
       const item = suggestions[nextIndex];
@@ -174,15 +181,30 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
     }
     if (event.key === "ArrowUp" && suggestions.length) {
       event.preventDefault();
+      pendingSelection.current = null;
       const nextIndex = activeIndex <= 0 ? suggestions.length - 1 : activeIndex - 1;
       setActiveIndex(nextIndex);
       const item = suggestions[nextIndex];
       if (item) setAddress(item.kind === "search" ? item.title : item.url);
       return;
     }
-    if ((event.key === "Tab" || event.key === "ArrowRight") && inputRef.current) {
+    if (
+      (event.key === "Tab" || event.key === "ArrowRight") &&
+      !event.shiftKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      inputRef.current
+    ) {
       const { selectionStart, selectionEnd, value } = inputRef.current;
-      if (selectionStart != null && selectionEnd != null && selectionEnd > selectionStart && selectionEnd === value.length) {
+      const hasInlineCompletion =
+        Boolean(typed) &&
+        value === address &&
+        address.length > typed.length &&
+        address.startsWith(typed) &&
+        selectionStart === typed.length &&
+        selectionEnd === value.length;
+      if (hasInlineCompletion) {
         if (event.key === "Tab") event.preventDefault();
         inputRef.current.setSelectionRange(value.length, value.length);
         setTyped(value);
@@ -193,6 +215,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
       if (open || address !== url) {
         event.preventDefault();
         event.stopPropagation();
+        pendingSelection.current = null;
         setOpen(false);
         setActiveIndex(-1);
         setTyped("");
@@ -210,6 +233,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
       commitItem(suggestions[activeIndex]);
       return;
     }
+    pendingSelection.current = null;
     setOpen(false);
     setActiveIndex(-1);
     setTyped("");
@@ -270,6 +294,7 @@ export function BrowserAddressBar({ tab, tabs, ready, onNavigate, onSelect }) {
             void loadFavorites();
           }}
           onBlur={() => {
+            pendingSelection.current = null;
             setFocused(false);
             setOpen(false);
             setActiveIndex(-1);

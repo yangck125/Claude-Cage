@@ -3,17 +3,21 @@ import assert from "node:assert/strict";
 import { normalizeURL } from "./api.js";
 test("address input retains loopback inside guest and rejects active schemes", () => {
   assert.equal(normalizeURL("localhost:3000"), "http://localhost:3000/");
+  assert.equal(normalizeURL("Localhost:3000"), "http://localhost:3000/");
   assert.equal(
     normalizeURL("127.0.0.1:18881/test"),
     "http://127.0.0.1:18881/test",
   );
   assert.equal(normalizeURL("example.com"), "https://example.com/");
+  assert.equal(normalizeURL("example.com:8080/api"), "https://example.com:8080/api");
+  assert.equal(normalizeURL("dev.local:3000"), "https://dev.local:3000/");
   assert.equal(
     normalizeURL("hello cage"),
     "https://www.google.com/search?q=hello%20cage",
   );
   assert.throws(() => normalizeURL("javascript:alert(1)"));
   assert.throws(() => normalizeURL("file:///etc/passwd"));
+  assert.throws(() => normalizeURL("foo.bar:baz"));
 });
 
 import { api, native, nativeAvailable } from "./api.js";

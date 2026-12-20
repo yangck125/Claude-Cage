@@ -1,5 +1,5 @@
 import { isWindows, isMac } from "./platform.mjs";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FolderOpen, LoaderCircle, PencilLine, Plus, Trash2 } from "lucide-react";
 import { api, native, nativeAvailable } from "./api";
 import { SafetyMessage } from "./safety-message";
@@ -44,13 +44,37 @@ export function ProjectDialog({
   const [shares, setShares] = useState([]);
   const [writeAccess, setWriteAccess] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const touchedAdd = useRef(false);
+  const projectList = [...new Set([...projects, ...shares.map((s) => s.guest_path)])].filter(project => !removed.includes(project));
   useEffect(() => {
     if (!canShare) return;
     let current = true;
-    api("/client/project-shares").then(({ shares }) => {
-      if (current) {
-        (shares || []).forEach(rememberClientProjectName);
-        setShares(shares || []);
+    api("/client/project-shares").then(({ shares: loaded }) => {
+      if (!current) return;
+      const nextShares = loaded || [];
+      nextShares.forEach(rememberClientProjectName);
+      setShares(nextShares);
+      if (
+        nextShares.length > 0 &&
+        !directEdit &&
+        !directRemoveTarget &&
+        initialMode !== "add" &&
+        !touchedAdd.current &&
+        ((projects.length === 0 && !initialPath) ||
+          (Boolean(initialPath) && !initialGroup && nextShares.some((s) => s.guest_path === initialPath)))
+      ) {
+        const available = [...new Set([...projects, ...nextShares.map((s) => s.guest_path)])];
+        const statusProject =
+          groups.find((group) => group.folders.includes(status.workspace))?.workspace ||
+          status.workspace;
+        const preferred =
+          initialPath && available.includes(initialPath)
+            ? initialPath
+            : statusProject && available.includes(statusProject)
+              ? statusProject
+              : available[0] || "";
+        setAdding(false);
+        setPath(preferred);
       }
     }).catch((e) => { if (current) setError(e.message); });
     return () => { current = false; };
@@ -72,12 +96,22 @@ export function ProjectDialog({
     setSubmitting(true); setError("");
     try {
       await api("/client/project-shares/" + item.id, undefined, "DELETE");
+      const remaining = projectList.filter((project) => project !== item.guest_path);
       setShares((old) => old.filter((s) => s.id !== item.id));
-      if (path === item.guest_path) setPath(status.workspace || "");
+      if (path === item.guest_path) {
+        const statusProject =
+          groups.find((group) => group.folders.includes(status.workspace))?.workspace ||
+          status.workspace;
+        const nextPath =
+          (statusProject && statusProject !== item.guest_path && remaining.includes(statusProject)
+            ? statusProject
+            : remaining[0]) || "";
+        setPath(nextPath);
+      }
+      if (remaining.length === 0) setAdding(true);
     } catch (e) { setError(e.message); }
     finally { setSubmitting(false); }
   };
-  const projectList = [...new Set([...projects, ...shares.map((s) => s.guest_path)])].filter(project => !removed.includes(project));
   const displayName = value => projectName(value, groups);
   const draftFolders = [...new Set([...folders, ...(path.trim() ? [path.trim()] : [])])];
   const duplicate = adding && !editing && existingProject(groups, draftFolders[0]);
@@ -85,6 +119,7 @@ export function ProjectDialog({
   const appendFolder = value => {
     const folder = value.trim();
     if (!folder) return;
+    touchedAdd.current = true;
     setFolders(previous => [...new Set([...previous, folder])]);
     setName(previous => previous || projectName(folder));
     setPath(""); setError("");
@@ -150,12 +185,14 @@ export function ProjectDialog({
     );
   }
   const browse = async (directory = path.trim()) => {
+    touchedAdd.current = true;
     setBrowsing(true); setError("");
     try { setDirectories(await api(`/projects/directories?${new URLSearchParams({ path: directory })}`)); }
     catch (e) { setError(e.message); }
     finally { setBrowsing(false); }
   };
   const choose = async () => {
+    touchedAdd.current = true;
     if (remote) { await browse(); return; }
     setBrowsing(true);
     try {
@@ -170,6 +207,7 @@ export function ProjectDialog({
     }
   };
   const add = () => {
+    touchedAdd.current = true;
     setAdding(true);
     setEditing(""); setName(""); setFolders([]);
     setPath("");
@@ -296,9 +334,14 @@ export function ProjectDialog({
           <button type="button" className="quiet-button project-picker-add" onClick={add} disabled={busy || Boolean(removeTarget) || !status.ready}><Plus size={16} />{remote ? tr("添加云端项目…") : tr("添加本机项目…")}</button>
         </>}
         {!sharing && adding && <>
-          {projects.length > 0 && !directEdit && <button type="button" className="quiet-button project-picker-add" disabled={busy} onClick={() => { setAdding(false); setEditing(""); setFolders([]); setPath(groups.find(group => group.folders.includes(status.workspace))?.workspace || projects[0]); setError(""); }}>{tr("返回已有项目")}</button>}
+          {projectList.length > 0 && !directEdit && <button type="button" className="quiet-button project-picker-add" disabled={busy} onClick={() => {
+            const statusProject = groups.find(group => group.folders.includes(status.workspace))?.workspace || status.workspace;
+            setAdding(false); setEditing(""); setFolders([]);
+            setPath((statusProject && projectList.includes(statusProject) ? statusProject : projectList[0]) || "");
+            setError("");
+          }}>{tr("返回已有项目")}</button>}
           <label htmlFor="project-name">{tr("项目名称")}</label>
-          <input id="project-name" autoFocus value={name} maxLength={100} onChange={event => setName(event.target.value)} placeholder={tr("例如：课程系统")} disabled={busy} />
+          <input id="project-name" autoFocus value={name} maxLength={100} onChange={event => { touchedAdd.current = true; setName(event.target.value); }} placeholder={tr("例如：课程系统")} disabled={busy} />
           <label>{tr("源文件夹")}</label>
           {folders.length > 0 && <ul className="project-folder-list" aria-label={tr("已绑定文件夹")}>
             {folders.map((folder, index) => <li key={folder}>
@@ -313,6 +356,7 @@ export function ProjectDialog({
             id="project-path"
             value={path}
             onChange={(event) => {
+              touchedAdd.current = true;
               setPath(event.target.value);
               setError("");
             }}

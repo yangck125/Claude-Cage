@@ -21,7 +21,7 @@ export function resolveWorkbenchShortcut(
     switchTabCount = 0,
   } = {},
 ) {
-  if (inEnvironmentDialog || !primaryModifier(event, !isMac)) return null;
+  if (inEnvironmentDialog || !primaryModifier(event, !isMac) || (isMac && (event.altKey || event.ctrlKey))) return null;
   const key = shortcutKey(event);
 
   if (inBrowserDialog) {
@@ -64,7 +64,7 @@ export function resolveWorkbenchShortcut(
     if (!event.shiftKey && /^[1-9]$/.test(key)) {
       return { type: "switch-index", digit: Number(key) };
     }
-    if (event.shiftKey && ["[", "]", "{", "}"].includes(key)) {
+    if (switchTabCount > 1 && event.shiftKey && ["[", "]", "{", "}"].includes(key)) {
       return { type: "switch-relative", direction: ["[", "{"].includes(key) ? -1 : 1 };
     }
     return null;
@@ -90,7 +90,7 @@ export function resolveWorkbenchShortcut(
   if (!event.shiftKey && /^[1-9]$/.test(key)) {
     return { type: "switch-index", digit: Number(key) };
   }
-  if (event.shiftKey && ["[", "]", "{", "}"].includes(key)) {
+  if (switchTabCount > 1 && event.shiftKey && ["[", "]", "{", "}"].includes(key)) {
     return { type: "switch-relative", direction: ["[", "{"].includes(key) ? -1 : 1 };
   }
   return null;

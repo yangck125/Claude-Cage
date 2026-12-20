@@ -27,9 +27,11 @@ export function BrowserUploads({ requests = [], onStatus }) {
   const [hidden, setHidden] = useState([]);
   const request = requests.find((item) => !item.directory && !hidden.includes(item.id) && (!item.kind || item.kind === "chooser"));
   const [progress, setProgress] = useState("");
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
   const [percent, setPercent] = useState(0);
   const transfer = useRef();
+  const pickingRef = useRef(false);
   const pendingCancels = useRef(new Map());
   useEffect(() => {
     const pending = pendingCancels.current;
@@ -43,6 +45,8 @@ export function BrowserUploads({ requests = [], onStatus }) {
   }, [requests]);
   useEffect(() => {
     setProgress("");
+    setPicking(false);
+    pickingRef.current = false;
     setError("");
     return () => transfer.current?.abort();
   }, [request?.id]);
@@ -111,6 +115,9 @@ export function BrowserUploads({ requests = [], onStatus }) {
     }
   };
   const choose = async () => {
+    if (pickingRef.current || picking || progress) return;
+    pickingRef.current = true;
+    setPicking(true);
     const controller = new AbortController();
     transfer.current = controller;
     setError("");
@@ -123,6 +130,11 @@ export function BrowserUploads({ requests = [], onStatus }) {
       await finish(controller);
     } catch (error) {
       fail(controller, error);
+    } finally {
+      if (transfer.current === controller) {
+        pickingRef.current = false;
+        setPicking(false);
+      }
     }
   };
   return (
@@ -136,7 +148,7 @@ export function BrowserUploads({ requests = [], onStatus }) {
           {tr("选择要上传的图片、视频或文档。仅传递所选文件，目标网页或应用负责处理附件。")}
         </p>
         <p className="field-help">{tr("支持的格式自动清理定位、时区等元数据。无法安全清理时，可在设置→通用中明确开启“允许未支持格式原样传递”；原样文件可能保留元数据。")}</p>
-        {nativeAvailable() ? <button className="primary" disabled={Boolean(progress)} onClick={() => void choose()}>{tr("选择本机文件")}</button> : <label className="field">
+        {nativeAvailable() ? <button className="primary" disabled={Boolean(progress || picking)} onClick={() => void choose()}>{tr("选择本机文件")}</button> : <label className="field">
           {tr("选择本机文件")}
           <input
             key={request.id}

@@ -87,7 +87,7 @@ export function TokenUsagePanel({ onConfirm }) {
   const [client,setClient] = useState("all");
   const [mode,setMode] = useState("daily"), [selected,setSelected] = useState("");
   const [hoveredDate,setHoveredDate] = useState("");
-  const generation = useRef(0), pending = useRef(false), mounted = useRef(false);
+  const generation = useRef(0), pollInFlight = useRef(false), actionInFlight = useRef(false), mounted = useRef(false);
   const mutationError = useRef(false);
   const heatScroll = useRef(null), activityRef = useRef(null), tooltipRef = useRef(null);
   const hoverTimer = useRef(null);
@@ -106,11 +106,16 @@ export function TokenUsagePanel({ onConfirm }) {
     setHoveredDate(date);
   }, []);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
-  const load = useCallback(async (body) => {
-    if (pending.current) return;
-    pending.current = true;
+  const load = useCallback(async (body, { background = false } = {}) => {
+    if (background) {
+      if (pollInFlight.current || actionInFlight.current) return;
+      pollInFlight.current = true;
+    } else {
+      if (actionInFlight.current) return;
+      actionInFlight.current = true;
+      setBusy(true);
+    }
     const request = ++generation.current;
-    setBusy(true);
     try {
       const value = await api("/token-usage",body);
       if (mounted.current && generation.current === request) {
@@ -119,29 +124,44 @@ export function TokenUsagePanel({ onConfirm }) {
       }
       return value;
     } catch (e) { if (mounted.current && generation.current===request) { mutationError.current=Boolean(body); setError(e.message); } }
-    finally { pending.current=false; if (mounted.current && generation.current===request) setBusy(false); }
+    finally {
+      if (background) pollInFlight.current = false;
+      else {
+        actionInFlight.current = false;
+        if (mounted.current) setBusy(false);
+      }
+    }
   },[]);
   useEffect(() => {
     mounted.current=true;
     load().then(value=>{ if (mounted.current && value?.enabled && value.available) load({action:"refresh"}); });
-    const timer=setInterval(()=>{if(!document.hidden)load();},15000);
+    const timer=setInterval(()=>{if(!document.hidden)load(undefined,{background:true});},15000);
     return ()=>{mounted.current=false;generation.current++;clearInterval(timer);};
   },[load]);
   const snapshot=data?.snapshot;
   const rows=snapshot?.days || [];
   const today=snapshot?.today || localToday();
-  const activeYear=year || today.slice(0,4);
+  const years=[...new Set([today.slice(0,4),...rows.map(row=>row.date.slice(0,4))])].sort().reverse();
+  const activeYear=year && years.includes(year) ? year : today.slice(0,4);
   const loaded=Boolean(data);
   useEffect(()=>{
     const element=heatScroll.current;
     if(element)element.scrollLeft=element.scrollWidth-element.clientWidth;
   },[activeYear,loaded]);
-  const years=[...new Set([today.slice(0,4),...rows.map(row=>row.date.slice(0,4))])].sort().reverse();
   const models=[...new Set(rows.map(row=>row.model))].sort();
   const sources=[...new Set(rows.map(row=>row.source))].sort();
   const clients=usageClients.filter(([key])=>rows.some(row=>usageClient(row)===key));
-  const days=useMemo(()=>summarizeUsage(snapshot?.days,{model,source,client}),[snapshot,model,source,client]);
-  const breakdown=usageBreakdown(rows,{year:activeYear,model,source,client},metric);
+  const activeModel=model==="all" || models.includes(model) ? model : "all";
+  const activeSource=source==="all" || sources.includes(source) ? source : "all";
+  const activeClient=client==="all" || clients.some(([key])=>key===client) ? client : "all";
+  useEffect(()=>{
+    if (!loaded) return;
+    if (activeModel !== model) setModel("all");
+    if (activeSource !== source) setSource("all");
+    if (activeClient !== client) setClient("all");
+  },[loaded,activeModel,model,activeSource,source,activeClient,client]);
+  const days=useMemo(()=>summarizeUsage(snapshot?.days,{model:activeModel,source:activeSource,client:activeClient}),[snapshot,activeModel,activeSource,activeClient]);
+  const breakdown=usageBreakdown(rows,{year:activeYear,model:activeModel,source:activeSource,client:activeClient},metric);
   const classifiedTotal=breakdown.reduce((sum,item)=>sum+item.value,0);
   const calendar=useMemo(()=>yearCalendar(activeYear),[activeYear]);
   const yearDays=calendar.map(item=>days.get(item.date)).filter(Boolean);
@@ -176,7 +196,7 @@ export function TokenUsagePanel({ onConfirm }) {
     tooltip.style.left=`${left}px`;
     tooltip.style.top=`${top}px`;
     tooltip.style.setProperty("--token-arrow-x",`${arrowLeft}px`);
-  },[activeHoverDate,metric,activeYear,model,source,client,tipValue,tipDay?.requests]);
+  },[activeHoverDate,metric,activeYear,activeModel,activeSource,activeClient,tipValue,tipDay?.requests]);
   useEffect(()=>{
     if (!activeHoverDate) return;
     const onKey=(event)=>{ if (event.key==="Escape") clearHoverNow(); };
@@ -187,7 +207,7 @@ export function TokenUsagePanel({ onConfirm }) {
       window.removeEventListener("resize",clearHoverNow);
     };
   },[activeHoverDate,clearHoverNow]);
-  const chartKey=[activeYear,model,source,client,metric,mode].join(":");
+  const chartKey=[activeYear,activeModel,activeSource,activeClient,metric,mode].join(":");
   const moveCell=(event,index)=>{
     const delta={ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1}[event.key];
     if (!delta) return;
@@ -196,7 +216,14 @@ export function TokenUsagePanel({ onConfirm }) {
     if (next && next.date<=today) document.getElementById("token-day-"+next.date)?.focus();
   };
   const clear=async()=>{
-    if (await onConfirm({title:tr("清除本地用量统计？"),body:tr("清除已保存的 Token 计数，并从现在起重新统计。Claude Code 原始会话、登录和项目保留。"),confirm:tr("清除统计"),danger:true})) await load({action:"clear"});
+    if (await onConfirm({title:tr("清除本地用量统计？"),body:tr("清除已保存的 Token 计数，并从现在起重新统计。Claude Code 原始会话、登录和项目保留。"),confirm:tr("清除统计"),danger:true})) {
+      const value = await load({action:"clear"});
+      if (value && mounted.current) {
+        setModel("all");
+        setSource("all");
+        setClient("all");
+      }
+    }
   };
   return <section className="token-usage" aria-label={tr("Claude 本地用量")}>
     {!data && error && <p className="token-error" role="alert">{tr(error)}<button disabled={busy} onClick={()=>load(undefined)}>{tr("重试")}</button></p>}
@@ -256,9 +283,9 @@ export function TokenUsagePanel({ onConfirm }) {
           <div className="token-filters">
             <label>{tr("年份")}<InlineSelect inline aria-label={tr("统计年份")} value={activeYear} onValueChange={setYear}>{years.map(value=><option key={value} value={value}>{tr("{0} 年", value)}</option>)}</InlineSelect></label>
             <label>{tr("统计口径")}<InlineSelect inline aria-label={tr("统计口径")} value={metric} onValueChange={setMetric}>{tokenMetrics.map(([key,label])=><option key={key} value={key}>{tr(label)}</option>)}</InlineSelect></label>
-            {models.length>0 && <label>{tr("模型")}<InlineSelect inline aria-label={tr("筛选模型")} value={model} onValueChange={setModel}><option value="all">{tr("全部模型")}</option>{models.map(value=><option key={value} value={value}>{value}</option>)}</InlineSelect></label>}
-            {sources.length>0 && <label>{tr("日志来源")}<InlineSelect inline aria-label={tr("筛选日志来源")} value={source} onValueChange={setSource}><option value="all">{tr("全部来源")}</option>{sources.map(value=><option key={value} value={value}>{data.sources?.[value] || tr("未知配置")}</option>)}</InlineSelect></label>}
-            {clients.length>0 && <label>{tr("运行入口")}<InlineSelect inline aria-label={tr("筛选运行入口")} value={client} onValueChange={setClient}><option value="all">{tr("全部入口")}</option>{clients.map(([key,label])=><option key={key} value={key}>{tr(label)}</option>)}</InlineSelect></label>}
+            {models.length>0 && <label>{tr("模型")}<InlineSelect inline aria-label={tr("筛选模型")} value={activeModel} onValueChange={setModel}><option value="all">{tr("全部模型")}</option>{models.map(value=><option key={value} value={value}>{value}</option>)}</InlineSelect></label>}
+            {sources.length>0 && <label>{tr("日志来源")}<InlineSelect inline aria-label={tr("筛选日志来源")} value={activeSource} onValueChange={setSource}><option value="all">{tr("全部来源")}</option>{sources.map(value=><option key={value} value={value}>{data.sources?.[value] || tr("未知配置")}</option>)}</InlineSelect></label>}
+            {clients.length>0 && <label>{tr("运行入口")}<InlineSelect inline aria-label={tr("筛选运行入口")} value={activeClient} onValueChange={setClient}><option value="all">{tr("全部入口")}</option>{clients.map(([key,label])=><option key={key} value={key}>{tr(label)}</option>)}</InlineSelect></label>}
           </div>
           <button className="token-refresh" disabled={busy || !data?.enabled || !data?.available} onClick={()=>load({action:"refresh"})}><RefreshCw size={14} className={busy?"token-spinning":""}/> {busy?tr("正在读取…"):tr("刷新统计")}</button>
         </div>

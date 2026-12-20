@@ -403,7 +403,7 @@ export function BrowserDownloads({
                             className="download-text-action"
                             disabled={Boolean(retrying)}
                             onClick={async () => {
-                              setRetrying(item.id);
+                              setRetrying(`save:${item.id}`);
                               try {
                                 await saveDownload(item);
                               } catch (error) {
@@ -414,7 +414,7 @@ export function BrowserDownloads({
                             }}
                           >
                             <Save size={13} />
-                            {retrying === item.id ? tr("正在保存…") : tr("另存为…")}
+                            {retrying === `save:${item.id}` ? tr("正在保存…") : tr("另存为…")}
                           </button>
                         )}
                         {nativeAvailable() &&
@@ -456,7 +456,7 @@ export function BrowserDownloads({
                             className="download-text-action"
                             disabled={!ready || Boolean(retrying)}
                             onClick={async () => {
-                              setRetrying(item.id);
+                              setRetrying(`retry:${item.id}`);
                               try {
                                 await api(
                                   item.target === "desktop"
@@ -476,7 +476,7 @@ export function BrowserDownloads({
                               }
                             }}
                           >
-                            {retrying === item.id ? tr("正在重试…") : tr("重试保存")}
+                            {retrying === `retry:${item.id}` ? tr("正在重试…") : tr("重试保存")}
                           </button>
                         )}
                         {item.retryable && item.target !== "desktop" && (

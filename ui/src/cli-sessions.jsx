@@ -80,8 +80,14 @@ export function ArchivedSessions({ request = desktopSessionRequest, ready, onRes
     return startSessionPolling(signal => request("/sessions?archived=true", { signal }), {
       onResult: result => {
         const list = result.sessions || [];
+        const liveIDs = new Set(list.map(item => item.id));
         setSessions(previous => reconcileSessionSnapshot(previous, list));
         setSelected(previous => retainArchivedSelection(previous, list));
+        setBulkConfirm(previous => {
+          if (!previous) return null;
+          const remaining = previous.filter(item => liveIDs.has(item.id));
+          return remaining.length ? remaining : null;
+        });
         setReadError(result.notice || "");
       },
       onError: error => setReadError(error.message),

@@ -37,9 +37,11 @@ function CookieEditor({ editor, busy, onChange, onSave, onCancel }) {
   </form>;
 }
 
-export function BrowserCookies({ tab, onClose }) {
+export function BrowserCookies({ tab, onClose, autoFocus = true, initialScope }) {
   const tr = useTranslation();
-  const [scope, setScope] = useState(/^https?:/.test(tab.url) ? "site" : "all");
+  const hasSiteURL = /^https?:/.test(tab.url);
+  const [scope, setScope] = useState(() => (initialScope === "all" ? "all" : hasSiteURL ? "site" : "all"));
+  const effectiveScope = scope === "site" && !hasSiteURL ? "all" : scope;
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -58,27 +60,34 @@ export function BrowserCookies({ tab, onClose }) {
   useEffect(() => {
     if (selectAll.current) selectAll.current.indeterminate = selected.size > 0 && !allSelected;
   }, [selected, allSelected, data]);
-  useEffect(() => { search.current?.focus(); }, []);
+  useEffect(() => { if (autoFocus) search.current?.focus(); }, [autoFocus]);
+  useEffect(() => {
+    if (scope === "site" && !hasSiteURL) {
+      setScope("all");
+      setPage(0);
+    }
+  }, [scope, hasSiteURL]);
   useEffect(() => {
     const version = ++generation.current;
     setLoading(true); setData(null); setValue(null); setError(""); setConfirmation(null); setEditor(null);
-    api("/browser/cookies", { id: tab.id, url: tab.url, mode: "list", scope, query, page })
+    api("/browser/cookies", { id: tab.id, url: tab.url, mode: "list", scope: effectiveScope, query, page })
       .then(result => {
         if (version !== generation.current) return;
         setData(result);
+        if (typeof result.page === "number" && result.page >= 0 && result.page !== page) setPage(result.page);
         const available = new Set(result.selectableKeys);
         setSelected(previous => new Set([...previous].filter(key => available.has(key))));
       })
       .catch(error => { if (version === generation.current) setError(error.message); })
       .finally(() => { if (version === generation.current) setLoading(false); });
     return () => { generation.current++; };
-  }, [tab.id, scope, query, page, revision]);
+  }, [tab.id, tab.url, effectiveScope, query, page, revision]);
   const run = async (mode, cookieKey, extra = {}, edit = null) => {
     if (operation.current || loading) return;
     operation.current = true; setBusy(true); setError("");
     const version = generation.current;
     try {
-      const result = await api("/browser/cookies", { id: tab.id, url: tab.url, mode, scope, query, page, cookieKey,
+      const result = await api("/browser/cookies", { id: tab.id, url: tab.url, mode, scope: effectiveScope, query, page, cookieKey,
         ...(mode === "delete-selected" ? { cookieKeys: [...selected] } : {}), ...extra });
       if (version !== generation.current) return;
       if (mode === "details" && edit) {
@@ -86,6 +95,7 @@ export function BrowserCookies({ tab, onClose }) {
       } else if (mode === "details") setValue({ key: cookieKey, value: result.value });
       else {
         setData(result); setValue(null); setConfirmation(null); setEditor(null);
+        if (typeof result.page === "number" && result.page >= 0 && result.page !== page) setPage(result.page);
         const available = new Set(result.selectableKeys);
         setSelected(previous => new Set([...previous].filter(key => available.has(key))));
       }
@@ -103,15 +113,15 @@ export function BrowserCookies({ tab, onClose }) {
         onClick={() => { setSelected(new Set()); setRevision(revision + 1); }}><RefreshCw size={15} /></button>
     </div>
     <div className="cookie-toolbar">
-      <InlineSelect inline aria-label={tr("Cookie 网站范围")} value={scope} disabled={busy} onValueChange={next => { setSelected(new Set()); setScope(next); setPage(0); }}>
-        <option value="site" disabled={!/^https?:/.test(tab.url)}>{tr("当前网站")}</option><option value="all">{tr("所有网站")}</option>
+      <InlineSelect inline aria-label={tr("Cookie 网站范围")} value={effectiveScope} disabled={busy} onValueChange={next => { setSelected(new Set()); setScope(next); setPage(0); }}>
+        <option value="site" disabled={!hasSiteURL}>{tr("当前网站")}</option><option value="all">{tr("所有网站")}</option>
       </InlineSelect>
       <input ref={search} aria-label={tr("搜索 Cookie")} placeholder={tr("搜索网站或 Cookie 名称")} maxLength={200}
         value={query} disabled={busy} onChange={event => { setSelected(new Set()); setQuery(event.target.value); setPage(0); }} />
       <button disabled={busy || loading || !data || !hostname} title={hostname ? undefined : tr("请在网站页面中新增 Cookie")}
         onClick={() => { setValue(null); setEditor({ form: newCookieForm(tab.url) }); }}><Plus size={14} />{tr("新增 Cookie")}</button>
       <button disabled={busy || loading || !data} onClick={() => setConfirmation(confirmation === "clear" ? null : "clear")}>
-        <Trash2 size={14} />{scope === "site" ? tr("清空当前网站") : tr("清空所有网站")}
+        <Trash2 size={14} />{effectiveScope === "site" ? tr("清空当前网站") : tr("清空所有网站")}
       </button>
     </div>
     <div className="cookie-selection">
@@ -132,7 +142,7 @@ export function BrowserCookies({ tab, onClose }) {
       <button disabled={busy} onClick={() => setConfirmation(null)}>{tr("取消")}</button>
     </div>}
     {confirmation === "clear" && <div className="cookie-confirm" role="alert">
-      <span>{scope === "site" ? tr("清空 {0} 的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。", data?.hostname) : tab.incognito ? tr("清空此无痕会话所有网站的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。") : tr("清空此普通会话所有网站的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。")}</span>
+      <span>{effectiveScope === "site" ? tr("清空 {0} 的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。", data?.hostname) : tab.incognito ? tr("清空此无痕会话所有网站的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。") : tr("清空此普通会话所有网站的 Cookie？搜索条件不限制清空范围，网站可能需要重新登录。")}</span>
       <button disabled={busy} onClick={() => run("clear")}>{tr("确认清空")}</button>
       <button disabled={busy} onClick={() => setConfirmation(null)}>{tr("取消")}</button>
     </div>}

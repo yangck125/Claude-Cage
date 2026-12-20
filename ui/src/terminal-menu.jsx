@@ -92,7 +92,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
     }
     setAccount(id);
     if (userInitiated || !manualHandoff.current) {
-      setHandoff(id === "auto" && profiles.scheduling.switch_policy === "allow");
+      setHandoff(id === "auto" && profiles.scheduling?.switch_policy === "allow");
     }
   };
   const selectAccount = (id) => applyAccount(id, { userInitiated: true });
@@ -104,6 +104,9 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
       manual: manualAccount.current,
     });
     if (next !== account) applyAccount(next);
+    else if (!manualHandoff.current) {
+      setHandoff(next === "auto" && profiles.scheduling?.switch_policy === "allow");
+    }
   }, [configuring, account, accounts, profiles.scheduling?.switch_policy]);
   const configureCode = () => {
     if (!usesOfficialCLI) { onSelect("claude"); return; }

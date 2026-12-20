@@ -25,6 +25,9 @@ export class AudioOutput {
     this.active = false;
     this.volume = 1;
     this.generation = 0;
+    this.contextGen = 0;
+    this.suspending = 0;
+    this.resuming = 0;
   }
   setVisible(visible) {
     // Keep healthy streams playing in the background. Only new attempts wait.
@@ -39,7 +42,7 @@ export class AudioOutput {
       this.disconnect();
       this.failures = 0;
       this.sleeping = false;
-      this.context?.suspend().catch(() => {});
+      this.suspend();
       this.onState("idle");
       this.onError("");
     }
@@ -50,7 +53,7 @@ export class AudioOutput {
   }
   activate() {
     if (this.disposed || !this.active || !this.visible || this.retry != null) return;
-    if (this.sleeping || this.context?.state === "running") {
+    if (this.sleeping || (this.context?.state === "running" && !this.suspending)) {
       this.connect();
       return;
     }
@@ -59,17 +62,30 @@ export class AudioOutput {
         this.context = new this.deps.AudioContext({ latencyHint: "interactive" });
         this.context.onstatechange = () => {
           if (this.disposed || !this.active || this.sleeping || this.retry != null) return;
-          if (this.context.state === "running") this.connect();
-          else { this.disconnect(); this.onState("blocked"); }
+          if (this.context.state === "running") {
+            if (!this.suspending) this.connect();
+          } else if (!this.suspending && !this.resuming) {
+            this.disconnect();
+            this.onState("blocked");
+          }
         };
       }
       // Call resume directly from the pointer/key handler, before awaiting any
       // API request, so all three platform WebViews retain the user gesture.
+      const gen = ++this.contextGen;
+      this.resuming++;
       const resume = this.context.resume();
       if (this.context.state !== "running") this.onState("blocked");
       void resume.then(() => {
+        this.resuming--;
+        if (this.disposed || !this.active || this.sleeping || gen !== this.contextGen) return;
         if (this.context.state === "running") this.connect();
-      }).catch(() => this.onState("blocked"));
+        else if (!this.suspending && !this.resuming) this.onState("blocked");
+      }).catch(() => {
+        this.resuming--;
+        if (this.disposed || !this.active || this.sleeping || gen !== this.contextGen) return;
+        this.onState("blocked");
+      });
     } catch { this.onState("unsupported"); }
   }
   disconnect() {
@@ -149,7 +165,16 @@ export class AudioOutput {
             silentSince = null;
             if (this.sleeping) {
               this.sleeping = false;
-              this.context.resume().catch(() => { if (live()) this.onState("blocked"); });
+              const gen = ++this.contextGen;
+              this.resuming++;
+              void this.context.resume().then(() => {
+                this.resuming--;
+                if (!live() || this.sleeping || gen !== this.contextGen) return;
+                if (this.context.state !== "running" && !this.suspending && !this.resuming) this.onState("blocked");
+              }).catch(() => {
+                this.resuming--;
+                if (live() && !this.sleeping && gen === this.contextGen) this.onState("blocked");
+              });
             }
           }
           this.onState("playing");
@@ -167,10 +192,17 @@ export class AudioOutput {
       reconnect();
     }
   }
+  suspend() {
+    if (!this.context) return;
+    this.contextGen++;
+    this.suspending++;
+    const done = () => { this.suspending--; };
+    void this.context.suspend().then(done, done);
+  }
   sleep() {
     if (this.sleeping) return;
     this.sleeping = true;
-    this.context.suspend().catch(() => {});
+    this.suspend();
   }
   close() {
     this.disposed = true;

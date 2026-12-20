@@ -9,6 +9,7 @@ const light = (accent, surface, ink, colors = {}, terminal = {}) => ({
   surface,
   ink,
   contrast: 45,
+  opaqueWindows: false,
   colors,
   terminal,
 });
@@ -17,6 +18,7 @@ const dark = (accent, surface, ink, colors = {}, terminal = {}) => ({
   surface,
   ink,
   contrast: 60,
+  opaqueWindows: false,
   colors,
   terminal,
 });

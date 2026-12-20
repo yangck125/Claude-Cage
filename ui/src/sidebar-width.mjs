@@ -11,8 +11,8 @@ export function maxSidebarWidth(viewportWidth) {
 
 export function clampSidebarWidth(value, viewportWidth) {
   const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return DEFAULT_SIDEBAR_WIDTH;
   const max = maxSidebarWidth(viewportWidth);
+  if (!Number.isFinite(num) || num <= 0) return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(max, DEFAULT_SIDEBAR_WIDTH)));
   return Math.round(Math.max(MIN_SIDEBAR_WIDTH, Math.min(max, num)));
 }
 

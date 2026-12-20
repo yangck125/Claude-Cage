@@ -4,9 +4,10 @@ import { AudioInput } from "./audio-input-controller.mjs";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function createHarness({ getUserMedia } = {}) {
+function createHarness({ getUserMedia, addModule } = {}) {
   const sockets = [];
   const tracks = [];
+  const contexts = [];
   let mediaRequests = 0;
   let lastWorkletNode = null;
 
@@ -32,7 +33,13 @@ function createHarness({ getUserMedia } = {}) {
     constructor() {
       this.closed = false;
       this.destination = { kind: "destination" };
-      this.audioWorklet = { addModule: async () => {} };
+      const index = contexts.length;
+      contexts.push(this);
+      this.audioWorklet = {
+        addModule: async url => {
+          if (addModule) return addModule(url, index, this);
+        },
+      };
     }
     async resume() {}
     createMediaStreamSource(stream) {
@@ -87,6 +94,7 @@ function createHarness({ getUserMedia } = {}) {
     errors,
     sockets,
     tracks,
+    contexts,
     get mediaRequests() { return mediaRequests; },
     get lastWorkletNode() { return lastWorkletNode; },
   };
@@ -239,3 +247,52 @@ test("AudioInput reconnects promptly after a working connection drops", async ()
     h.input.close();
   }
 });
+
+for (const outcome of ["resolve", "reject"]) {
+  test(`superseded startCapture (${outcome}) cleans up only its own resources without killing the new capture`, async () => {
+    let settleFirstModule;
+    const h = createHarness({
+      addModule: (_url, index) => index === 0
+        ? new Promise((resolve, reject) => { settleFirstModule = { resolve, reject }; })
+        : Promise.resolve(),
+    });
+    try {
+      h.input.setActive(true);
+      await flush();
+      const ws = h.sockets[0];
+      ws.onmessage({ data: JSON.stringify({ format: "s16le", sample_rate: 48000, channels: 1, demand: true }) });
+      await flush();
+      assert.deepEqual(h.states.at(-1), { demand: true, state: "starting" });
+      assert.equal(h.tracks.length, 1);
+
+      // retry() while already starting must not launch a parallel capture.
+      h.input.retry();
+      await flush();
+      assert.equal(h.mediaRequests, 1);
+
+      // Demand drops and returns while capture #1 is still awaiting addModule.
+      ws.onmessage({ data: JSON.stringify({ demand: false }) });
+      ws.onmessage({ data: JSON.stringify({ demand: true }) });
+      await flush();
+      assert.equal(h.tracks.length, 2);
+      assert.equal(h.tracks[0].stopped, true);
+      assert.equal(h.contexts[0].closed, true);
+      assert.equal(h.tracks[1].stopped, false);
+      assert.equal(h.contexts[1].closed, false);
+      assert.deepEqual(h.states.at(-1), { demand: true, state: "capturing" });
+
+      // Stale capture #1 finishes late — capture #2 must stay alive and capturing.
+      if (outcome === "resolve") settleFirstModule.resolve();
+      else settleFirstModule.reject(new Error("stale worklet load failed"));
+      await flush();
+      assert.equal(h.tracks[1].stopped, false, "new capture track must stay live");
+      assert.equal(h.contexts[1].closed, false, "new capture context must stay open");
+      assert.deepEqual(h.states.at(-1), { demand: true, state: "capturing" });
+      const frame = new ArrayBuffer(1920);
+      h.lastWorkletNode.port.onmessage({ data: frame });
+      assert.deepEqual(ws.sent, [frame]);
+    } finally {
+      h.input.close();
+    }
+  });
+}

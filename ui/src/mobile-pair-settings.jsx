@@ -39,7 +39,21 @@ export function MobilePairSettings({ relay, savedRelay, onChange, onConfirm, onO
   const [notice, setNotice] = useState("");
   const statusRevision = useRef(0);
   const pairBaseline = useRef(null);
+  const prevRelay = useRef(relay);
+  const lastOwnRelay = useRef(relay);
   const paired = devices.length > 0;
+  useEffect(() => {
+    if (relay !== prevRelay.current) {
+      prevRelay.current = relay;
+      if (relay !== lastOwnRelay.current) {
+        lastOwnRelay.current = relay;
+        setCustom(Boolean(relay));
+        setToken("");
+        pairBaseline.current = null;
+        setCode(null);
+      }
+    }
+  }, [relay]);
   useEffect(() => {
     let active = true;
     const check = async () => {
@@ -278,6 +292,7 @@ export function MobilePairSettings({ relay, savedRelay, onChange, onConfirm, onO
               onClick={() => {
                 setCustom(false);
                 setToken("");
+                lastOwnRelay.current = "";
                 onChange("");
                 pairBaseline.current = null;
                 setCode(null);
@@ -302,6 +317,7 @@ export function MobilePairSettings({ relay, savedRelay, onChange, onConfirm, onO
                 value={relay}
                 placeholder="https://relay.example.com"
                 onChange={(e) => {
+                  lastOwnRelay.current = e.target.value;
                   onChange(e.target.value);
                   setToken("");
                   pairBaseline.current = null;

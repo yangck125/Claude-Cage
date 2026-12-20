@@ -236,7 +236,8 @@ export function openTerminalStream({
         outstanding += bytes.length;
         // A stalled renderer must not retain an unbounded JavaScript queue.
         if (outstanding > 10 << 20) {
-          drop(true);
+          drop(false);
+          if (!current.completed && !ended()) scheduleReconnect();
           return;
         }
         backlog.push({ data: bytes, at: 0, history: historical });

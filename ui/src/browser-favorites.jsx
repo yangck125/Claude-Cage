@@ -25,10 +25,15 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
   const [folder, setFolder] = useState("all");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const search = useRef();
   const toggle = useRef();
   const savingRef = useRef(false);
+  const retryingRef = useRef(false);
+  const seqRef = useRef(0);
+  const currentRef = useRef(current);
+  currentRef.current = current;
   const state = useRef();
   const favorite = data?.items.find((item) => item.url === current?.url);
   let canSave = false;
@@ -43,21 +48,46 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
     /* Browser internal pages cannot be bookmarked. */
   }
   const load = async () => {
+    const seq = ++seqRef.current;
+    setLoading(true);
     try {
-      setData(await api("/favorites"));
+      const next = await api("/favorites");
+      if (seq !== seqRef.current) return null;
+      setData(next);
       setError("");
+      return next;
     } catch (e) {
-      setError(e.message);
+      if (seq === seqRef.current) setError(e.message);
+      return null;
+    } finally {
+      if (seq === seqRef.current) setLoading(false);
     }
   };
-  const addCurrent = () => {
-    if (!canSave || !data) return;
+  const addCurrent = async () => {
+    if (!canSave) return;
+    let source = data;
+    const target = current;
+    if (!source) {
+      if (retryingRef.current) return;
+      retryingRef.current = true;
+      try {
+        source = await load();
+      } finally {
+        retryingRef.current = false;
+      }
+      if (!source) {
+        setOpen(true);
+        return;
+      }
+      if (currentRef.current?.url !== target?.url) return;
+    }
+    const existing = source.items.find((item) => item.url === target?.url);
     setError("");
     setEditor({
       kind: "item",
-      ...(favorite || {
-        title: current.title || current.url,
-        url: current.url,
+      ...(existing || {
+        title: target.title || target.url,
+        url: target.url,
         folder_id: "",
       }),
     });
@@ -69,6 +99,7 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
   state.current = { open, editor, addCurrent, show, shortcuts };
   useEffect(() => {
     void load();
+    return () => { seqRef.current++; };
   }, []);
   useEffect(() => {
     const add = () => state.current.shortcuts && state.current.addCurrent();
@@ -105,7 +136,11 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
     };
   }, [open, returnFocusRef]);
   const mutation = async (body) => {
+    seqRef.current++;
+    setLoading(false);
     const next = await api("/favorites", body);
+    seqRef.current++;
+    setLoading(false);
     setData(next);
     return next;
   };
@@ -163,12 +198,22 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
       if (isFolder) setFolder("");
       else setEditor(null);
     });
+  const selectedFolder = data?.folders.find((item) => item.id === folder);
+  const effectiveFolder =
+    folder === "all" || folder === "" || !data || selectedFolder
+      ? folder
+      : "all";
+  useEffect(() => {
+    if (!data || folder === "all" || folder === "") return;
+    if (!data.folders.some((item) => item.id === folder)) {
+      setFolder("all");
+    }
+  }, [data, folder]);
   const visible = (data?.items || []).filter(
     (item) =>
-      (folder === "all" || item.folder_id === folder) &&
+      (effectiveFolder === "all" || item.folder_id === effectiveFolder) &&
       `${item.title} ${item.url}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const selectedFolder = data?.folders.find((item) => item.id === folder);
   return (
     <>
       <div className="favorites-actions">
@@ -177,10 +222,10 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
           role={menu ? "menuitem" : undefined}
           aria-label={favorite ? tr("编辑此页收藏") : tr("收藏此页")}
           title={`${favorite ? tr("编辑此页收藏") : tr("收藏此页")} ${shortcut("⌘D")}`}
-          disabled={!canSave || !data}
+          disabled={!canSave || (loading && !data)}
           onClick={(event) => {
             event.currentTarget.focus();
-            addCurrent();
+            void addCurrent();
           }}
         >
           <Star size={17} fill={favorite ? "currentColor" : "none"} />
@@ -249,7 +294,7 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
               <div className="favorites-folder-select">
                 <InlineSelect
                   aria-label={tr("筛选收藏夹")}
-                  value={folder}
+                  value={effectiveFolder}
                   onValueChange={(next) => setFolder(next)}
                 >
                   <option value="all">{tr("全部收藏")}</option>
@@ -279,7 +324,7 @@ export function BrowserFavorites({ current, ready, onOpen, shortcuts = true, men
                       aria-label={tr("删除收藏夹，收藏移至未分类")}
                       title={tr("删除收藏夹，收藏移至未分类")}
                       disabled={saving}
-                      onClick={() => remove(folder, true)}
+                      onClick={() => remove(effectiveFolder, true)}
                     >
                       <Trash2 size={15} />
                     </button>

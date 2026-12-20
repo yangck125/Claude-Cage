@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { RefreshCw } from "lucide-react";
 import { CLAUDE_DESKTOP_UPDATE_CONFIRM } from "./account-desktop-state.mjs";
@@ -8,16 +8,22 @@ import { useTranslation } from "./interface-language.mjs";
 export function EnvironmentVersions({ status, onConfirm }) {
   const tr = useTranslation();
   const [data, setData] = useState(null), [desktop, setDesktop] = useState(null), [error, setError] = useState(""), [loading, setLoading] = useState(false), [starting, setStarting] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const readDesktop = () => status.vm_running ? api("/claude-desktop").catch(() => null) : Promise.resolve(null);
   const refresh = async () => {
     setLoading(true);
     try {
       const [versions, desktopState] = await Promise.all([api("/environment/versions"), readDesktop()]);
+      if (!mounted.current) return;
       setData(versions);
       setDesktop(desktopState?.installed ? desktopState : null);
       setError("");
-    } catch (e) { setError(e.message); }
-    finally { setLoading(false); }
+    } catch (e) { if (mounted.current) setError(e.message); }
+    finally { if (mounted.current) setLoading(false); }
   };
   useEffect(() => {
     let live = true;
@@ -48,21 +54,25 @@ export function EnvironmentVersions({ status, onConfirm }) {
   const updateDesktop = async () => {
     const wasRunning = Boolean(desktop?.any_running ?? desktop?.running);
     if (wasRunning && !(await onConfirm(CLAUDE_DESKTOP_UPDATE_CONFIRM))) return;
+    if (!mounted.current) return;
     setStarting(true); setError("");
     try {
       let job = await api("/claude-desktop/update", {});
-      while (job?.running) {
+      while (mounted.current && job?.running) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        job = await api("/agent/jobs/" + job.id);
+        if (!mounted.current) return;
+        job = await api("/agent/jobs/" + encodeURIComponent(job.id));
       }
+      if (!mounted.current) return;
       if (job?.error || job?.canceled) throw new Error(job.error || tr("操作已取消"));
       await refresh();
     } catch (e) {
+      if (!mounted.current) return;
       setError(e.message);
       const latest = await readDesktop();
-      setDesktop(latest?.installed ? latest : null);
+      if (mounted.current) setDesktop(latest?.installed ? latest : null);
     } finally {
-      setStarting(false);
+      if (mounted.current) setStarting(false);
     }
   };
   const componentLabels = { current: "已同步", update_required: "需要更新", stopped: "环境已停止", unknown: "暂时无法确认" };

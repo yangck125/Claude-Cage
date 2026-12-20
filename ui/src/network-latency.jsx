@@ -8,6 +8,7 @@ export function NetworkLatency({ enabled, revision, selected }) {
   const [sample, setSample] = useState(null),
     [retry, setRetry] = useState(0);
   useEffect(() => {
+    setSample(null);
     if (!enabled) return;
     let cancelled = false,
       timer;

@@ -178,7 +178,7 @@ export class AudioInput {
 
   retry() {
     if (this.disposed || !this.active || !this.demand) return;
-    if (this.state === "capturing") return;
+    if (this.state === "capturing" || this.state === "starting") return;
     void this.startCapture();
   }
 
@@ -196,6 +196,18 @@ export class AudioInput {
 
     this._publish("starting", "");
     let stream = null;
+    let context = null;
+    const cleanupLocal = () => {
+      if (stream && stream !== this.stream) {
+        for (const track of stream.getTracks()) {
+          track.onended = null;
+          try { track.stop(); } catch { /* ignore */ }
+        }
+      }
+      if (context && context !== this.context) {
+        context.close?.().catch?.(() => {});
+      }
+    };
     try {
       stream = await mediaDevices.getUserMedia({
         audio: {
@@ -207,7 +219,7 @@ export class AudioInput {
         video: false,
       });
       if (!live()) {
-        for (const track of stream.getTracks()) track.stop();
+        cleanupLocal();
         return;
       }
       this.stream = stream;
@@ -219,14 +231,18 @@ export class AudioInput {
         };
       }
 
-      const context = new this.deps.AudioContext({ latencyHint: "interactive" });
+      context = new this.deps.AudioContext({ latencyHint: "interactive" });
       this.context = context;
       if (typeof context.resume === "function") {
         await context.resume().catch(() => {});
       }
+      if (!live()) {
+        cleanupLocal();
+        return;
+      }
       await context.audioWorklet.addModule(this.deps.workletURL);
       if (!live()) {
-        this.stopCapture();
+        cleanupLocal();
         return;
       }
 
@@ -261,11 +277,12 @@ export class AudioInput {
       this._publish("capturing", "");
     } catch (error) {
       const stillLive = live();
-      if (stream) {
-        for (const track of stream.getTracks()) track.stop();
+      if (!stillLive) {
+        cleanupLocal();
+        return;
       }
+      cleanupLocal();
       this.stopCapture();
-      if (!stillLive) return;
       const classified = classifyMicrophoneError(error);
       this._publish(classified.state, classified.message);
     }
