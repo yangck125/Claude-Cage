@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import xterm from "@xterm/xterm";
 import { openTerminalStream } from "./terminal-stream.mjs";
 
 function fixture(t, pendingControl = () => false) {
@@ -232,6 +233,54 @@ test("a truncated first screen needs repainting but a normal resume does not", (
   f.sockets[1].open();
   f.sockets[1].message({ ...replay, start: 84 });
   assert.equal(f.readiness.at(-1), false);
+  f.view.close();
+});
+
+test("a truncated alternate screen stays out of normal scrollback and replay offsets", async (t) => {
+  const terminal = new xterm.Terminal({ cols: 40, rows: 5 });
+  t.after(() => terminal.dispose());
+  const f = fixture(t);
+  f.view.setVisible(true);
+  const socket = f.sockets[0];
+  socket.open();
+  // The entry has fallen out of the server's tail. The exit is well past
+  // the first 16 KiB write, followed by ordinary shell output.
+  const frame = "\x1b[2J\x1b[Hredraw\r\n2\r\n3\r\n4\r\n5\r\n6".repeat(700);
+  const data = Buffer.from(frame + "\x1b[?1049lResume\r\n$");
+  const end = 100 + data.length;
+  socket.message({ type: "replay", start: 100, end, generation: "g", lease: "l" });
+  socket.message(data);
+  f.flush();
+  for (const { bytes, history } of f.written) {
+    assert.equal(history, true);
+    await new Promise(resolve => terminal.write(bytes, resolve));
+  }
+  const buffer = terminal.buffer.active;
+  assert.equal(buffer.type, "normal");
+  assert.equal(buffer.baseY, 0);
+  assert.equal(buffer.getLine(0).translateToString(true), "Resume");
+  assert.equal(buffer.getLine(1).translateToString(true), "$");
+  assert.equal(f.view.readyState, WebSocket.OPEN);
+  f.view.setVisible(false);
+  assert.deepEqual(socket.sent.at(-1), { type: "pause", position: end });
+  f.view.close();
+});
+
+test("ordinary resumes and complete alternate screens keep their original bytes", (t) => {
+  const f = fixture(t);
+  let start = 200;
+  for (const text of ["before\x1b[?1049hfirst\x1b[?1049l\x1b[?1049h", "last\x1b[?1049lshell"]) {
+    f.view.setVisible(true);
+    const socket = f.sockets.at(-1);
+    socket.open();
+    const data = Buffer.from(text);
+    socket.message({ type: "replay", start, end: start + data.length, generation: "g", lease: "l" });
+    socket.message(data);
+    f.flush();
+    assert.deepEqual(f.written.at(-1).bytes, data);
+    f.view.setVisible(false);
+    start += data.length;
+  }
   f.view.close();
 });
 

@@ -2,6 +2,7 @@ import { isMac, terminalModifier, shortcutKey } from "./platform.mjs";
 import { terminalZoomAction } from "./workbench-shortcuts.mjs";
 import React, {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useImperativeHandle,
@@ -437,7 +438,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     const startupRender = terminal.onRender(painted);
     let lastSize = null;
     const resize = (repaint = false) => {
-      if (!visibleRef.current) return;
+      if (!box.current?.clientWidth || !box.current.clientHeight) return;
       try {
         // FitAddon.fit clears all rendered rows before the next paint. Keep
         // the current frame until xterm replaces it at the new dimensions.
@@ -446,6 +447,9 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
             (terminal.cols !== size.cols || terminal.rows !== size.rows)) {
           terminal.resize(size.cols, size.rows);
         }
+        // Size the local grid before the first background replay. Only the
+        // visible pane may resize the PTY or request a remote repaint.
+        if (!visibleRef.current) return;
         if (hostInput.current) {
           lastSize = null;
           return;
@@ -722,6 +726,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       }
       return isMac ? false : true;
     });
+    resize();
     ws.setVisible(visibleRef.current);
     return () => {
       disposed = true;
@@ -753,14 +758,18 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     observer.observe(box.current);
     return () => observer.disconnect();
   }, [sidebarResizing, visible]);
+  useLayoutEffect(() => {
+    // Transfer focus before the first paint of an already connected tab.
+    if (!visible) instance.current?.blur();
+    if (visible && focused && !preparing && socket.current?.readyState === WebSocket.OPEN) {
+      instance.current?.focus();
+    }
+  }, [visible, focused, preparing]);
   useEffect(() => {
-    // Keep the existing stream for Claude's status changes. Input, clipboard,
-    // focus and PTY size are still gated by actual visibility.
     socket.current?.setVisible(visible || trackActivity);
     if (visible) {
       if (socket.current?.readyState !== WebSocket.OPEN) return;
       resizeTerminal.current?.();
-      if (focused && !preparing) instance.current?.focus();
     }
   }, [visible, trackActivity, focused, preparing, session.host_input, session.id, session.cli_session_id]);
   useEffect(() => {

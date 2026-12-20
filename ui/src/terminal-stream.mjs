@@ -12,6 +12,20 @@ function nextLiveControl(bytes, liveC1Lead) {
   return 0;
 }
 
+// The server sends a fresh or gapped history tail in one binary frame. Look
+// across the whole frame before splitting it into parser writes. If its first
+// screen switch is an exit, the matching entry fell off the front of the tail.
+function restoreAlternateScreen(frame, chunk) {
+  const text = new TextDecoder().decode(frame);
+  const mode = /(?:\x1b\[|\x9b)\?(?:\d+;)*(47|1047|1049)(?:;\d+)*([hl])/.exec(text);
+  if (mode?.[2] !== "l") return chunk;
+  const enter = new TextEncoder().encode("\x1b[?" + mode[1] + "h");
+  const output = new Uint8Array(enter.length + chunk.length);
+  output.set(enter);
+  output.set(chunk, enter.length);
+  return output;
+}
+
 // Each visible pane owns one output stream. Keep its xterm on hide, but only
 // park the position already submitted to the parser; queued network frames
 // can safely be fetched again. At most one small write finishes after hiding.
@@ -106,6 +120,10 @@ export function openTerminalStream({
     if (boundary) chunk = chunk.subarray(0, boundary);
     historyMayContinue = item.history || (continuation && !boundary);
     liveC1Lead = continuation && !boundary && chunk.at(-1) === 0xc2;
+    // The local screen transition must never advance the server byte cursor.
+    const output = item.truncatedStart && item.at === 0
+      ? restoreAlternateScreen(item.data, chunk)
+      : chunk;
     item.at += chunk.length;
     outstanding -= chunk.length;
     if (item.at === item.data.length) {
@@ -114,7 +132,7 @@ export function openTerminalStream({
     }
     if (cursor) cursor.position += chunk.length;
     writing = true;
-    write(chunk, item.history || continuation, () => {
+    write(output, item.history || continuation, () => {
       writing = false;
       if (link === owner && item.history) owner.remaining -= chunk.length;
       pump();
@@ -204,7 +222,10 @@ export function openTerminalStream({
           current.end = state.end;
           // A positive offset is normal on resume. Only a missing prefix
           // leaves a fresh screen without the application's initial paint.
-          if (!cursor || state.reset || state.gap) truncated = state.start > 0;
+          if (!cursor || state.reset || state.gap) {
+            truncated = state.start > 0;
+            current.truncatedStart = truncated;
+          }
           if (state.reset || (seen && !cursor))
             backlog.push({ restore: "reset" });
           else if (state.gap) backlog.push({ restore: "gap" });
@@ -240,7 +261,9 @@ export function openTerminalStream({
           if (!current.completed && !ended()) scheduleReconnect();
           return;
         }
-        backlog.push({ data: bytes, at: 0, history: historical });
+        const truncatedStart = historical && current.truncatedStart;
+        current.truncatedStart = false;
+        backlog.push({ data: bytes, at: 0, history: historical, truncatedStart });
       }
       pump();
     };

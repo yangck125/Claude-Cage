@@ -1964,6 +1964,10 @@ function App() {
   // visits. Never retain private/login displays or an unhealthy environment.
   const retainBrowser = browserTabs.length > 0 && !browserTabs.some(tab => tab.incognito || tab.login || tab.routeScoped)
     && running && status.ready && !connectionError && !storageRecovery && !status.environment_update_required && !managementPage && !desktopOpen && !showHome;
+  // Switching terminal tabs should only change visibility and keyboard focus.
+  // Park ordinary shells again when the terminal workspace is no longer in use.
+  const retainShells = terminal && windowVisible && running && !showHome && !settingsOpen &&
+    !managementPage && !connectionError && !status.environment_update_required;
 
   const switchTabs =
     terminal && !showHome
@@ -2630,16 +2634,18 @@ function App() {
                   {positions => tabs.filter(t => t.kind === "terminal").map(tab => {
                     const bounds = positions?.get(tab.id);
                     const visible = !desktopOpen && !showHome && (positions ? Boolean(bounds) : panes.some(pane => pane.id === tab.id));
+                    const retain = retainShells && tab.terminalKind === "shell" && !tab.incognito && !tab.closed;
+                    const warm = retain || activity.has(tab.id);
                     return <section key={tab.id} className={`pane-lane terminal-lane split-${paneSide(tab.id)}`}
                       style={bounds && { ...bounds, right: "auto", bottom: "auto" }}
-                      data-terminal-pane={tab.id} data-focused={active === tab.id} hidden={!visible}
+                      data-terminal-pane={tab.id} data-focused={active === tab.id} hidden={!visible && !warm} inert={!visible}
                       onPointerDownCapture={event => { if (!event.target.closest("button, input, select")) focusHeader(tab); }}
                       onFocusCapture={event => { if (event.target.closest(".terminal-host")) focusHeader(tab); }}>
-                      {visible && terminalHeader(tab, positions?.keys().next().value)}
+                      {visible ? terminalHeader(tab, positions?.keys().next().value) : warm && <div className="content-heading" />}
                       <div className="pane-body">
                         <TerminalView
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
-                          trackActivity={activity.has(tab.id)}
+                          trackActivity={warm}
                           initialClaudeTitle={claudeTitles[tab.sessionId]}
                           onContinued={cliSessions.continued}
                           onClaudeState={updateClaudeState}

@@ -3414,6 +3414,8 @@ svg {
 .browser-tab, .sidebar-tab { touch-action: none; user-select: none; }
 .pane-lane { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; }
 .pane-lane[hidden] { display: none; }
+/* Keep xterm's grid measurable and painted between tab switches. */
+.terminal-lane[inert] { visibility: hidden; }
 .pane-body { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .workspace-split > .split-left, .split-drop.split-left { right: calc(100% - var(--split-left)); }
 .workspace-split > .split-right, .split-drop.split-right { left: var(--split-left); }
