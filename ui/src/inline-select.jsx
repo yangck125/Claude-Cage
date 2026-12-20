@@ -1,6 +1,6 @@
 import React, { Children, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSelectPopup } from "./select-popup";
+import { useSelectCursor, useSelectPopup } from "./select-popup";
 import { Check, ChevronDown } from "lucide-react";
 import "./inline-select.css";
 import { useTranslation } from "./interface-language.mjs";
@@ -23,7 +23,6 @@ export function InlineSelect({
   const control = useRef(null);
   const list = useRef(null);
   const [open, setOpen] = useState(false);
-  const [cursor, setCursor] = useState(null);
   const options = Children.toArray(children).flatMap((child) => {
     const group = child.type === "optgroup" ? child.props.label : null;
     return (group ? Children.toArray(child.props.children) : [child]).map(
@@ -46,10 +45,10 @@ export function InlineSelect({
             .includes(value.toLowerCase()),
         )
       : options;
-  const visible = open && !disabled && filtered.length > 0;
-  const active = filtered.findIndex(
-    (item) => item.value === cursor && !item.disabled,
-  );
+  // Pending saves use aria-disabled to keep keyboard focus on the trigger.
+  const blocked = props["aria-disabled"] === true || props["aria-disabled"] === "true";
+  const visible = open && !disabled && !blocked && filtered.length > 0;
+  const { active, setCursor, nextValue } = useSelectCursor(visible, list, filtered);
   const position = useSelectPopup(
     visible && !inline,
     control,
@@ -60,19 +59,6 @@ export function InlineSelect({
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
-  useEffect(() => {
-    if (visible && active >= 0) {
-      const row = list.current.querySelector(`[data-index="${active}"]`);
-      if (row.offsetTop < list.current.scrollTop)
-        list.current.scrollTop = row.offsetTop;
-      else if (
-        row.offsetTop + row.offsetHeight >
-        list.current.scrollTop + list.current.clientHeight
-      )
-        list.current.scrollTop =
-          row.offsetTop + row.offsetHeight - list.current.clientHeight;
-    }
-  }, [visible, active]);
   useEffect(() => {
     if (!open) return;
     const outside = (event) => {
@@ -101,6 +87,7 @@ export function InlineSelect({
     };
   }, [open]);
   const show = (next = selected?.value ?? null) => {
+    if (blocked) return;
     if (!open) onOpen?.();
     setCursor(next);
     setOpen(true);
@@ -113,7 +100,7 @@ export function InlineSelect({
   };
   const keydown = (event) => {
     const key = event.key;
-    if (event.nativeEvent.isComposing) return;
+    if (blocked || event.nativeEvent.isComposing) return;
     if (key === "Tab") {
       setOpen(false);
     } else if (key === "Escape") {
@@ -133,27 +120,7 @@ export function InlineSelect({
       (!editable && ["Home", "End"].includes(key))
     ) {
       event.preventDefault();
-      const enabled = filtered.filter((item) => !item.disabled);
-      const index = enabled.findIndex((item) => item.value === cursor);
-      let next =
-        key === "Home"
-          ? 0
-          : key === "End"
-            ? enabled.length - 1
-            : Math.min(
-                enabled.length - 1,
-                Math.max(0, index + (key === "ArrowUp" ? -1 : 1)),
-              );
-      if (!visible && selected && key.startsWith("Arrow")) {
-        const selectedIndex = enabled.indexOf(selected);
-        next =
-          selectedIndex >= 0
-            ? selectedIndex
-            : key === "ArrowUp"
-              ? enabled.length - 1
-              : 0;
-      }
-      show(enabled[next]?.value ?? null);
+      show(nextValue(key, selected?.value));
     }
   };
   const common = {
@@ -188,7 +155,6 @@ export function InlineSelect({
           <span
             role="option"
             id={id + "-" + index}
-            data-index={index}
             data-value={item.value}
             data-active={index === active || undefined}
             aria-disabled={Boolean(item.disabled)}
@@ -211,6 +177,7 @@ export function InlineSelect({
         <input
           {...common}
           aria-autocomplete="list"
+          readOnly={blocked || props.readOnly}
           autoComplete="off"
           value={value}
           onClick={() => show()}

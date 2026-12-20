@@ -106,8 +106,8 @@ func TestSetupPreinstall(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"--preinstall=default"}, "python,node,docker,chromium,gh,claude,opencode,codex,vibe,mcp-chrome"},
-		{[]string{"--preinstall", "--disk", "20"}, "python,node,docker,chromium,gh,claude,opencode,codex,vibe,mcp-chrome"},
+		{[]string{"--preinstall=default"}, "python,node,docker,firefox,gh,claude,opencode,codex,vibe"},
+		{[]string{"--preinstall", "--disk", "20"}, "python,node,docker,firefox,gh,claude,opencode,codex,vibe"},
 		{[]string{"--preinstall=none"}, ""},
 		{[]string{"--preinstall=all"}, strings.Join(software, ",")},
 		{[]string{"--preinstall=python, docker,claude"}, "python,docker,claude"},
@@ -177,22 +177,22 @@ func TestSetupWizard(t *testing.T) {
 		t.Errorf("resources not shown: %s", te.out())
 	}
 
-	// Each component: Claude and Codex as extensions only, whose Chrome
-	// DevTools MCP needs Node.js; code-server makes the default memory 4.
+	// Each component: Claude and Codex as extensions only, whose Playwright
+	// MCP needs Node.js; code-server makes the default memory 4.
 	te, stdin = wizardRun(t,
 		"n",                   // the default set
 		"", "n", "y", "n", "", // Claude, OpenCode, Codex, Vibe, Pi
 		"y", "2", // code-server, extension only
-		"n", "y", "n", "y", "", // Docker, Chromium, gh, Chrome MCP, Playwright MCP
+		"n", "y", "n", "y", // Docker, Firefox, gh, Playwright MCP
 		"n", "y", "", "", // Python, Ruby, Rust, Go
 		"n", "15", "", "3") // resources
-	if got := on(exportsOf(t, stdin)); got != "node,ruby,chromium,code-server,code-claude,code-codex,mcp-chrome" {
+	if got := on(exportsOf(t, stdin)); got != "node,ruby,firefox,code-server,code-claude,code-codex,mcp-playwright" {
 		t.Errorf("picked: %s", got)
 	}
 	if b := te.fake.VMs[vmname.Template]; b.CPUs != 3 || b.Memory != 4<<30 || b.Disk != 15<<30 {
 		t.Errorf("resources: %+v", b)
 	}
-	if !strings.Contains(te.out(), "Node.js 24: yes (Chrome DevTools MCP uses npx)") || !strings.Contains(te.out(), "  agent-vm code\n") ||
+	if !strings.Contains(te.out(), "Node.js 24: yes (Playwright MCP uses npx)") || !strings.Contains(te.out(), "  agent-vm code\n") ||
 		strings.Contains(te.out(), "  agent-vm claude\n") {
 		t.Errorf("output: %s", te.out())
 	}
@@ -202,7 +202,7 @@ func TestSetupWizard(t *testing.T) {
 		"n",                    // the default set
 		"n", "y", "n", "n", "", // Claude, OpenCode, Codex, Vibe, Pi
 		"y", "2", // code-server, extension only
-		"n", "n", "n", // Docker, Chromium, gh
+		"n", "n", "n", // Docker, Firefox, gh
 		"n", "n", "", "", "", // Python, Node, Ruby, Rust, Go
 		"", // resources
 	)
@@ -368,6 +368,34 @@ func TestCageCustomSetupUsesBashRegardlessOfGuestLoginShell(t *testing.T) {
 	}
 	if len(commands) != 2 || commands[1] != "bash -l" {
 		t.Fatalf("Cage script ran in the guest login shell: %v", commands)
+	}
+}
+
+func TestCageSetupKeepsManualResourcesAboveHalf(t *testing.T) {
+	oldMem, oldCPU := host.MemGiB, host.CPUs
+	t.Cleanup(func() { host.MemGiB, host.CPUs = oldMem, oldCPU })
+	host.MemGiB = func() int { return 36 }
+	host.CPUs = func() int { return 14 }
+	t.Setenv("AGENT_VM_HOST_SHARE", "")
+	if err := os.Unsetenv("AGENT_VM_HOST_SHARE"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		config       string
+		memory, cpus int
+	}{
+		{filepath.Join(t.TempDir(), "config.json"), 24, 10},
+		{"", 18, 7}, // Standalone agent-vm still clamps command-line requests.
+	} {
+		t.Setenv(cage.ConfigEnv, tc.config)
+		te := newTestEnv(t, vmtest.New())
+		if code := te.setupBase([]string{"setup", "--preinstall=none", "--memory=24", "--cpus=10"}); code != 0 {
+			t.Fatal(te.out())
+		}
+		base := te.fake.VMs[vmname.Template]
+		if base == nil || base.Memory != int64(tc.memory)<<30 || base.CPUs != tc.cpus {
+			t.Fatalf("expected %d GiB / %d CPUs, got %+v: %s", tc.memory, tc.cpus, base, te.out())
+		}
 	}
 }
 

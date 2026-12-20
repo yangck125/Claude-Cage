@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, native, nativeAvailable } from "./api";
+import { isWindowVisible, subscribeWindowVisibility } from "./window-visibility";
 import { setClientContext } from "./client-context.mjs";
 import { Modal } from "./modal";
 import { applyInterfaceLanguage } from "./interface-language.mjs";
@@ -35,8 +36,6 @@ import { createSessionBootstrapper } from "./workbench-dialog-state.mjs";
 
 const Navigation = createContext(null);
 export const useSSHNavigation = () => useContext(Navigation);
-const windowHidden = () =>
-  document.visibilityState === "hidden" || window.cageWindowVisible === false;
 const identity = (context) =>
   `${context.mode}:${context.connection_id || "disconnected"}`;
 const occupied = (status) =>
@@ -115,13 +114,12 @@ export function ClientRoot({ children }) {
       polling = false;
       // A hidden window only needs to notice a switched connection eventually;
       // returning to the window refreshes at once.
-      if (mounted.current) timer = setTimeout(poll, windowHidden() ? 10000 : 2000);
+      if (mounted.current) timer = setTimeout(poll, isWindowVisible() ? 2000 : 10000);
     }
     const shown = () => {
-      if (started && mounted.current && !windowHidden()) void poll();
+      if (started && mounted.current && isWindowVisible()) void poll();
     };
-    document.addEventListener("visibilitychange", shown);
-    window.addEventListener("cage-window-visibility", shown);
+    const unsubscribe = subscribeWindowVisibility(shown);
     const bootstrap = createSessionBootstrapper({
       initialToken: location.hash.slice(1),
       postSession: (token) => api("/session", { token }),
@@ -153,8 +151,7 @@ export function ClientRoot({ children }) {
       mounted.current = false;
       clearTimeout(timer);
       retryRef.current = null;
-      document.removeEventListener("visibilitychange", shown);
-      window.removeEventListener("cage-window-visibility", shown);
+      unsubscribe();
     };
   }, [refresh]);
   const reconnect = () => {
@@ -232,7 +229,7 @@ function Environment({ context, refresh, children }) {
   const pickerAnchor = useRef(null);
   const [hostMenu, setHostMenu] = useState(null);
   const [hosts, setHosts] = useState([]);
-  const [selected, setSelected] = useState(context.candidate?.connection?.host_id || context.host_id || recent());
+  const [chosen, setSelected] = useState(context.candidate?.connection?.host_id || context.host_id || recent());
   const [form, setForm] = useState(null);
   const [importSSH, setImportSSH] = useState(false);
   const [remove, setRemove] = useState(null);
@@ -260,13 +257,15 @@ function Environment({ context, refresh, children }) {
   const defaultLocal = mayEnterLocal && (!context.window_only || (windowOnlyChooser && !context.candidate && existingLocal));
   const showHosts = expanded || (!ready && !defaultLocal && !windowOnlyChooser);
   const candidate = gateway ? context.candidate : null;
-  const verifying = candidate?.connection?.state === "connecting";
   const attempt = candidate?.connection || (!gateway ? context.connection : null);
+  const verifying = attempt?.state === "connecting";
+  const remoteLost = remote && !active && (gateway || !verifying);
   const connection = attempt?.state === "failed" && attempt.connection_id && attempt.connection_id === obsoleteFailure
     ? null : attempt;
+  const connectionHostID = connection?.host_id || candidate?.host_id;
+  const selected = !gateway && verifying && connectionHostID ? connectionHostID : chosen;
   const host = hosts.find((item) => item.id === selected);
   const menuHost = hostMenu && hosts.find(item => item.id === hostMenu.id);
-  const connectionHostID = connection?.host_id || candidate?.host_id;
   const retryHost = !ready && !expanded && host && !decision && (busy === "retry" || (
     connectionHostID === selected && connection?.state === "failed" && connection.error_code === "ssh_connect_failed"
   ));
@@ -332,7 +331,7 @@ function Environment({ context, refresh, children }) {
     let live = true,
       timer;
     async function poll() {
-      if (document.visibilityState !== "hidden") await readLocal();
+      if (isWindowVisible()) await readLocal();
       if (live) timer = setTimeout(poll, 4500);
     }
     poll();
@@ -470,6 +469,7 @@ function Environment({ context, refresh, children }) {
     setPassword("");
     if (!gateway) {
       const old = context.connection;
+      if (old?.state === "connecting") return;
       if (mode === "local")
         await api("/client/local", { connection_id: old?.connection_id || "" });
       else {
@@ -822,14 +822,14 @@ function Environment({ context, refresh, children }) {
                     )}
                   </div>
                 )}
-              {remote && !active && !connection?.message && (
+              {remoteLost && !connection?.message && (
                 <p className="ssh-help" role="status">
                   {tr("连接已断开。请重新连接并核对云端任务。")}
                 </p>
               )}
-              {gateway && candidate && !decision && (
+              {!decision && (candidate || (!gateway && verifying)) && (
                 <>
-                  {candidate.connection?.state === "connected" && !busy && (
+                  {candidate?.connection?.state === "connected" && !busy && (
                     <button
                       onClick={() => act("verify", () => verified(candidate))}
                     >
@@ -837,8 +837,10 @@ function Environment({ context, refresh, children }) {
                     </button>
                   )}
                   <button
-                    disabled={decisionBusy}
-                    onClick={() => cancel().catch((e) => setError(e.message))}
+                    disabled={gateway ? decisionBusy : Boolean(busy)}
+                    onClick={() => gateway
+                      ? cancel().catch((e) => setError(e.message))
+                      : act("disconnect", disconnect)}
                   >
                     {tr("取消此次连接")}
                   </button>
@@ -861,7 +863,7 @@ function Environment({ context, refresh, children }) {
               <h1>
                 {localLost
                   ? tr("重新连接本机工作台")
-                  : remote && !active
+                  : remoteLost
                     ? tr("重新连接 SSH 主机")
                     : defaultLocal ? tr("本机工作台连接未完成") : windowOnlyChooser ? tr("选择工作环境") : tr("连接 SSH 主机")}
               </h1>

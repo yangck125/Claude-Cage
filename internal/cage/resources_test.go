@@ -30,6 +30,62 @@ func TestResourceLimitsUseExistingHostShare(t *testing.T) {
 	}
 }
 
+func TestManualHeadroomDoesNotChangeAutomaticSizing(t *testing.T) {
+	oldMem, oldCPU := host.MemGiB, host.CPUs
+	t.Cleanup(func() { host.MemGiB, host.CPUs = oldMem, oldCPU })
+	t.Setenv("AGENT_VM_HOST_SHARE", "")
+	if err := os.Unsetenv("AGENT_VM_HOST_SHARE"); err != nil {
+		t.Fatal(err)
+	}
+	setHostMemory(t)
+	for _, tc := range []struct{ ram, cores, manualRAM, manualCPU, autoRAM, autoCPU int }{
+		{36, 14, 27, 10, 8, 7},
+		{24, 12, 18, 9, 8, 6},
+		{15, 7, 11, 5, 7, 3},
+		{12, 6, 8, 4, 6, 3},
+		{8, 4, 4, 2, 4, 2},
+		{4, 2, 2, 1, 2, 1},
+		{2, 1, 2, 1, 2, 1},
+		{0, 0, 4, 2, 4, 2},
+		{64, 64, 48, 48, 8, 32},
+	} {
+		host.MemGiB = func() int { return tc.ram }
+		host.CPUs = func() int { return tc.cores }
+		manual := ResourceAllocation{MemoryGiB: tc.manualRAM, CPUs: tc.manualCPU}
+		if m, c, err := manual.StartLimits(io.Discard); err != nil || m != tc.manualRAM || c != vmCPULimit(runtime.GOOS, tc.manualCPU) {
+			t.Errorf("%+v manual start: %d GiB / %d CPUs, %v", tc, m, c, err)
+		}
+		manual.MemoryGiB++
+		if _, _, err := manual.StartLimits(io.Discard); err == nil {
+			t.Errorf("%+v accepted memory over the limit", tc)
+		}
+		if m, c, err := (ResourceAllocation{Automatic: true}).StartLimits(io.Discard); err != nil || m != tc.autoRAM || c != vmCPULimit(runtime.GOOS, tc.autoCPU) {
+			t.Errorf("%+v automatic start: %d GiB / %d CPUs, %v", tc, m, c, err)
+		}
+	}
+}
+
+func TestManualLimitsRespectExplicitHostShare(t *testing.T) {
+	oldMem, oldCPU := host.MemGiB, host.CPUs
+	t.Cleanup(func() { host.MemGiB, host.CPUs = oldMem, oldCPU })
+	host.MemGiB = func() int { return 36 }
+	host.CPUs = func() int { return 14 }
+	for _, tc := range []struct {
+		share      string
+		ram, cores int
+	}{{"1", 36, 14}, {"2", 18, 7}, {"3", 12, 4}, {"invalid", 18, 7}} {
+		t.Setenv("AGENT_VM_HOST_SHARE", tc.share)
+		a := ResourceAllocation{MemoryGiB: tc.ram, CPUs: 14}
+		if m, c, err := a.Limits(HostMemory{}); err != nil || m != tc.ram || c != tc.cores {
+			t.Fatalf("share %q: %d GiB / %d CPUs, %v", tc.share, m, c, err)
+		}
+		a.MemoryGiB++
+		if _, _, err := a.Limits(HostMemory{}); err == nil {
+			t.Fatalf("share %q: allowed %d GiB", tc.share, a.MemoryGiB)
+		}
+	}
+}
+
 func TestWindowsVMCPUsStayBelowQEMUEventLimit(t *testing.T) {
 	for _, tc := range []struct {
 		goos       string
@@ -63,7 +119,7 @@ func TestResourceFailuresKeepDiagnosticCausePrivate(t *testing.T) {
 	t.Cleanup(func() { diagnostics.SetDefault(previous) })
 	dir := t.TempDir()
 	var attempts int
-	stop := StartResourceManager(context.Background(), dir, 4<<30, 2, func(context.Context, string) ([]byte, error) {
+	stop := StartResourceManager(context.Background(), dir, "qemu", 4<<30, 2, func(context.Context, string) ([]byte, error) {
 		attempts++
 		if attempts <= 2 {
 			return nil, errors.New("resource probe execution failed: exit status 255; stderr=getsockname failed: Not a socket; token=private-probe-token")
@@ -89,6 +145,29 @@ func TestResourceFailuresKeepDiagnosticCausePrivate(t *testing.T) {
 	status, err := ReadResourceStatus(dir)
 	if err != nil || !strings.Contains(status.Error, "自动回收内存已暂停") || strings.Contains(status.Error, "Not a socket") || strings.Contains(status.Error, "private-probe-token") {
 		t.Fatalf("technical detail escaped to resource status: %+v %v", status, err)
+	}
+}
+
+func TestMemoryPolicyAfterColdBuildUnderSustainedHostPressure(t *testing.T) {
+	// #1727: after building cmd/go, a 1 GiB balloon increased the Apple
+	// Silicon VZ service's footprint by 617 MiB even after deflation.
+	const maximum = 6 << 30
+	s := ResourceSample{Total: 6070524 << 10, Available: 5762428 << 10}
+	for _, tc := range []struct {
+		driver, arch string
+		want         uint64
+	}{
+		{"vz", "arm64", maximum},
+		{"vz", "amd64", 5 << 30},
+		{"qemu", "arm64", 5 << 30},
+		{"qemu", "amd64", 5 << 30},
+	} {
+		p := newMemoryPolicy(maximum, tc.driver, tc.arch)
+		now := time.Now()
+		p.target = p.next(now, s, true)
+		if got := p.next(now.Add(hostPressureReclaimDelay), s, true); got != tc.want {
+			t.Errorf("%s/%s: target %d, want %d", tc.driver, tc.arch, got, tc.want)
+		}
 	}
 }
 
@@ -175,7 +254,7 @@ func TestResourcesRejectIncompleteOrImpossibleObservation(t *testing.T) {
 func TestResourceManagerCancellationAndFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	stop := StartResourceManager(ctx, t.TempDir(), 4<<30, 2, func(context.Context, string) ([]byte, error) {
+	stop := StartResourceManager(ctx, t.TempDir(), "qemu", 4<<30, 2, func(context.Context, string) ([]byte, error) {
 		t.Error("read after cancellation")
 		return nil, fmt.Errorf("unused")
 	}, func(context.Context, uint64) error { t.Error("change after cancellation"); return nil })
@@ -437,5 +516,77 @@ func TestMemoryPolicyRestoresMaximumInOneStepAfterHostPressureClears(t *testing.
 	}
 	if p.target > 3*gib || elapsed > 60 {
 		t.Fatalf("host pressure reclamation left %d after %d seconds", p.target, elapsed)
+	}
+}
+
+func TestMemoryPolicyCountsCompressedSwapOnce(t *testing.T) {
+	// 5 GiB in use already includes the RAM backing zram. Another 2 GiB
+	// of disk swap would leave too little headroom to reclaim anything.
+	const probe = "MemTotal: 8388608\nMemAvailable: 3145728\nSwapTotal: 2097152\nSwapFree: 0\noom_kill 0\nmemory_psi some avg10=0.00\nballoon_inflate 0\nballoon_deflate 0\npage_size 4096\nboot 11111111-2222-3333-4444-555555555555\n"
+	for _, tc := range []struct {
+		name, extra string
+		reclaim     bool
+	}{
+		{"compressed", "zram_used 2097152\n", true},
+		{"mixed with 1 GiB on disk", "zram_used 1048576\n", false},
+		{"disk", "zram_used 0\n", false},
+		{"unknown", "", false},
+		{"inconsistent", "zram_used 2097156\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := parseResources([]byte(probe + tc.extra))
+			if err != nil || s.SwapTotal != 2<<30 || s.SwapFree != 0 {
+				t.Fatalf("swap reporting changed: %+v, %v", s, err)
+			}
+			now := time.Now()
+			p := memoryPolicy{maximum: 8 << 30, target: 8 << 30}
+			p.next(now, s, true)
+			got := p.next(now.Add(hostPressureReclaimDelay), s, true)
+			if (got < p.maximum) != tc.reclaim {
+				t.Fatalf("target = %d MiB, want reclaim=%t", got>>20, tc.reclaim)
+			}
+		})
+	}
+}
+
+func TestMemoryPolicyRespectsBootReservationsAndExactHeadroom(t *testing.T) {
+	// At 12 GiB with 1 GiB unavailable to Linux, 8 GiB of visible
+	// usage leaves exactly 512 MiB of reclaimable headroom. Even one
+	// extra page puts the safe target above the 512 MiB trigger.
+	for _, extra := range []uint64{0, 4096} {
+		s := ResourceSample{Total: 11 << 30, Available: 3<<30 - extra}
+		p := memoryPolicy{maximum: 12 << 30, target: 12 << 30}
+		now := time.Now()
+		p.next(now, s, true)
+		got := p.next(now.Add(hostPressureReclaimDelay), s, true)
+		if (got < p.maximum) != (extra == 0) {
+			t.Errorf("extra=%d bytes, unexpected target %d MiB", extra, got>>20)
+		}
+	}
+}
+
+func TestMemoryPolicyRequiresCompleteProbeBeforeReclaim(t *testing.T) {
+	const probe = `MemTotal: 8192000
+MemAvailable: 5242880
+SwapTotal: 0
+SwapFree: 0
+oom_kill 0
+memory_psi some avg10=0.00
+balloon_inflate 0
+balloon_deflate 0
+page_size 4096
+boot 11111111-2222-3333-4444-555555555555
+`
+	for _, missing := range []string{"", "memory_psi some avg10=0.00", "balloon_inflate 0", "balloon_deflate 0", "SwapTotal: 0", "SwapFree: 0", "page_size 4096"} {
+		s, err := parseResources([]byte(strings.Replace(probe, missing, "", 1)))
+		if err != nil || s.Available != 5<<30 {
+			t.Fatalf("missing %q broke monitoring: %+v, %v", missing, s, err)
+		}
+		now := time.Now()
+		p := memoryPolicy{maximum: 8 << 30, target: 8 << 30}
+		p.next(now, s, true)
+		if got := p.next(now.Add(hostPressureReclaimDelay), s, true); (got < p.maximum) != (missing == "") {
+			t.Errorf("missing %q: target = %d MiB", missing, got>>20)
+		}
 	}
 }

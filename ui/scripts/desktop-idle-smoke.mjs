@@ -32,6 +32,7 @@ const visible = (value) => page.evaluate((value) => {
 try {
   state.status.vm_running = state.status.ready = true;
   await page.reload();
+  await page.getByRole("button", { name: "工具", expanded: false }).click();
   await page.getByRole("button", { name: "Claude Desktop", exact: true }).click();
   await page.getByRole("button", { name: "下载并安装", exact: true }).waitFor();
   await waitFor(() => requests >= 3);

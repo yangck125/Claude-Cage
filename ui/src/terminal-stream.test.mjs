@@ -90,6 +90,32 @@ test("an unexpected close reconnects automatically with backoff, a completed ses
   assert.equal(f.sockets.length, afterClose, "an explicit close must not reconnect");
 });
 
+test("a visible terminal recovers from a stalled renderer without a tab switch", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const f = fixture(t);
+  f.view.setVisible(true);
+  const first = f.sockets[0];
+  first.open();
+  first.message({ type: "replay", start: 0, end: 0, generation: "g", lease: "one" });
+  first.message(Buffer.from("ok"));
+  const burst = Buffer.alloc(1 << 20, 65);
+  for (let i = 0; i < 11; i++) first.message(burst);
+  assert.deepEqual(first.sent.at(-1), { type: "pause", position: 2 });
+  f.flush();
+  t.mock.timers.tick(1100);
+  assert.equal(f.sockets.length, 2);
+  const next = f.sockets[1];
+  assert.equal(next.url.searchParams.get("after"), "2");
+  assert.equal(next.url.searchParams.get("lease"), "one");
+  next.open();
+  next.message({ type: "replay", start: 2, end: 6, generation: "g", lease: "two" });
+  next.message(Buffer.from("more"));
+  f.flush();
+  assert.equal(Buffer.concat(f.written.map(x => x.bytes)).toString(), "okmore");
+  assert.equal(f.view.readyState, WebSocket.OPEN);
+  f.view.close();
+});
+
 test("a hidden pane opens no socket and resumes only bytes its xterm hasn't consumed", (t) => {
   const f = fixture(t);
   f.view.setVisible(false);
@@ -333,7 +359,7 @@ test("an overflow marks the gap, while an older server's replay is treated as fr
   f.view.close();
 });
 
-test("exceeding the 10 MB backlog cap drops the stalled socket unparked and reconnects automatically", (t) => {
+test("exceeding the 10 MB backlog cap parks the stalled socket and reconnects automatically", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const f = fixture(t);
   f.view.setVisible(true);
@@ -351,12 +377,8 @@ test("exceeding the 10 MB backlog cap drops the stalled socket unparked and reco
   assert.equal(f.pending.length, 1);
   first.message(new Uint8Array((10 << 20) + 1));
   assert.equal(first.readyState, WebSocket.CLOSED);
-  assert.deepEqual(f.connections.at(-1), [false, false]);
-  assert.equal(
-    first.sent.some((message) => message.type === "pause"),
-    false,
-    "backlog overflow must not park the view",
-  );
+  assert.deepEqual(f.connections.at(-1), [false, true]);
+  assert.deepEqual(first.sent.at(-1), { type: "pause", position: 1024 });
   t.mock.timers.tick(1000);
   assert.equal(f.sockets.length, 2, "backlog overflow must schedule automatic reconnect");
   const second = f.sockets[1];

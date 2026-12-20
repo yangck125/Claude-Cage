@@ -54,8 +54,7 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "启动 Cage 环境", exact: true }).waitFor();
   await page.getByRole("button", { name: "启动 Cage 环境", exact: true }).click();
-  await page.getByRole("button", { name: "新建终端", exact: true }).first().waitFor();
-  await page.getByRole("button", { name: "新建终端", exact: true }).first().click();
+  await page.locator('[data-terminal-location="start"]').click();
   await page.getByRole("menuitem", { name: /Claude/ }).first().waitFor();
   await page.getByRole("menuitem", { name: /Claude/ }).first().click();
   await page.getByRole("button", { name: "创建 Claude Code 终端", exact: true }).waitFor();
@@ -84,6 +83,14 @@ try {
     assert.equal(inputs.join("").split("\x1b[?1;2c").length - 1, 32, "all live device replies preserved");
     assert.ok(inputs.length < 8, "live reply bursts fit within the remote input queue");
     inputs.length = 0;
+    if (cycle === 1) {
+      const chunk = Buffer.from("0123456789abcdef".repeat(4096));
+      const start = performance.now();
+      for (let n = 0; n < 16; n++) socket.send(chunk);
+      socket.send(Buffer.from("\r\nburst complete\r\n"));
+      await page.waitForFunction(() => document.querySelector(".xterm-rows")?.textContent.includes("burst complete"), null, { timeout: 10000 });
+      console.log({ terminalMiB: 1, paintedMs: Math.round(performance.now() - start) });
+    }
     await page.locator(".xterm-helper-textarea").focus();
     await page.keyboard.type("input-check-" + cycle);
     await waitForInputs(() => inputs.join("") === "input-check-" + cycle);

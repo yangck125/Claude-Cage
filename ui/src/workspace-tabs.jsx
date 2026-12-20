@@ -1,6 +1,8 @@
+import { menuAnchor, placeMenu } from "./anchored-menu.mjs";
 import { shortcut } from "./platform.mjs";
-import React, { useEffect, useRef, useState } from "react";
 import { useReorderLanding } from "./reorder-motion.mjs";
+import { rememberDragRelease, reorderedTap } from "./reordered-tap.mjs";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   FileCode2,
@@ -88,6 +90,7 @@ export function WorkspaceTabs({
   busy,
   ready,
   onSelect,
+  selectOnPress = false,
   onClose,
   onRename,
   onPin,
@@ -194,7 +197,9 @@ export function WorkspaceTabs({
   const startDrag = (event, tab) => {
     suppressClick.current = false;
     if (busy || (!ready && tab.kind !== "terminal") || event.button !== 0 ||
-        !event.isPrimary || event.target.closest(".tab-close, .sidebar-more, .session-owner")) return;
+        !event.isPrimary || event.target.closest(".tab-close, .sidebar-more, .session-owner, [role=menu]")) return;
+    const button = event.target.closest("button");
+    if (reorderedTap(event, button)) return;
     const items = [...list.current.querySelectorAll(":scope > [data-tab-id]")].map(node => {
       const id = node.dataset.tabId;
       if (!onSidebarReorder) return { id, left: node.offsetLeft, width: node.getBoundingClientRect().width };
@@ -212,7 +217,13 @@ export function WorkspaceTabs({
       const grabY = event.clientY - list.current.getBoundingClientRect().top - items[source].top;
       Object.assign(pointer.current, { source, index: source, grabY });
     }
-    (event.target.closest("button") || event.currentTarget).setPointerCapture(event.pointerId);
+    (button || event.currentTarget).setPointerCapture(event.pointerId);
+    // Start the remote switch while the mouse is down. Keep touch scrolling,
+    // keyboard activation and context menus on their usual paths.
+    if (selectOnPress && button?.matches('[role="tab"]') && event.pointerType === "mouse" && !event.ctrlKey) {
+      suppressClick.current = true;
+      onSelect(tab.id);
+    }
   };
   const moveDrag = (event) => {
     const current = pointer.current;
@@ -286,13 +297,12 @@ export function WorkspaceTabs({
   const showMenu = (tab, event) => {
     event.preventDefault();
     trigger.current = event.currentTarget;
-    const rect = event.currentTarget.getBoundingClientRect();
-    setMenu({
-      tab,
-      left: Math.max(8, Math.min(rect.left, window.innerWidth - 224)),
-      top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 172)),
-    });
+    setMenu({ tab, ...menuAnchor(event) });
   };
+  const actionMenu = useRef(null);
+  useLayoutEffect(() => {
+    if (menu && actionMenu.current) placeMenu(actionMenu.current, menu);
+  }, [menu]);
   useEffect(() => {
     if (horizontal) return;
     list.current
@@ -326,7 +336,7 @@ export function WorkspaceTabs({
     if (sidebar && menu) document.querySelector(".sidebar-action-menu button:enabled")?.focus();
   }, [menu, sidebar]);
   const actions = menuTab && sidebar ? (
-    <div className="menu workspace-tab-menu sidebar-action-menu" style={{ top: menu.top, left: menu.left }}
+    <div ref={actionMenu} className="menu workspace-tab-menu sidebar-action-menu"
       role="menu" aria-label={tr("{0} 的操作", tabName(menuTab, saved, undefined, tr))}
       onClick={() => setMenu(null)}>
         {menuTab.historySession && !menuTab.sessionRunningElsewhere && onSessionAccount && menuTab.historySession.account_id && (
@@ -339,7 +349,7 @@ export function WorkspaceTabs({
     </div>
   ) : menu && (
     <div className="menu workspace-tab-menu"
-      style={{ top: menu.top, left: menu.left }}
+      ref={actionMenu}
       role="menu" aria-label={tr("标签操作")}>
               <button
                 role="menuitem"
@@ -425,6 +435,7 @@ export function WorkspaceTabs({
                   : undefined
               }
               onPointerDown={(event) => startDrag(event, tab)}
+              onPointerUpCapture={rememberDragRelease}
               onPointerMove={moveDrag}
               onPointerUp={(event) => finishDrag(true, event)}
               onPointerCancel={event => finishDrag(false, event)}
@@ -473,7 +484,7 @@ export function WorkspaceTabs({
                     return;
                   }
                   // F2 renames the focused sidebar row through the same handler
-                  // as its pencil. Only this row button listens, so terminals,
+                  // as its menu. Only this row button listens, so terminals,
                   // browser pages, editors and form fields keep their own F2.
                   if (event.key === "F2" && !horizontal && !vertical && !event.repeat &&
                       !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -510,8 +521,12 @@ export function WorkspaceTabs({
                   accountNumber={tab.claudeAccountNumber} />}
                 <span>{title}</span>
                 {tab.claudeLabel && <small className="claude-tab-profile">{tab.claudeLabel}</small>}
+                {tab.sessionWorktree && <small className="session-worktree-label">{tr("工作树 {0}", tab.sessionWorktree)}</small>}
                 {saved[tab.id]?.pinned && <Pin size={11} className="tab-pin" />}
                 {tab.sessionPaused && <small className="session-paused-label">{tr("已暂停")}</small>}
+                {!horizontal && !vertical && tab.kind === "terminal" && !tab.historySession && (tab.closed
+                  ? <small className="terminal-state-label">{tr("已结束")}</small>
+                  : tab.host_input && <small className="terminal-state-label">{tr("本机控制")}</small>)}
                 {activity && <span className="session-activity claude-status" data-status={activity} aria-hidden="true">
                   {activity === "working" && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2">
                     <circle cx="12" cy="12" r="9.4" opacity=".24" />

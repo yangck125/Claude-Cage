@@ -257,7 +257,7 @@ export function openTerminalStream({
         outstanding += bytes.length;
         // A stalled renderer must not retain an unbounded JavaScript queue.
         if (outstanding > 10 << 20) {
-          drop(false);
+          drop(true);
           if (!current.completed && !ended()) scheduleReconnect();
           return;
         }
@@ -279,8 +279,6 @@ export function openTerminalStream({
       }
       connection(false, false);
       pump(); // A completed PTY may close before its final frame is painted.
-      // An unexpected close (including the 10MB stream cap) must not leave
-      // the UI showing "connecting" forever with no way back.
       if (unexpected) scheduleReconnect();
     };
   }

@@ -1,7 +1,12 @@
-import { DesktopList } from "./account-desktops";
+import { SidebarActionMenu } from "./sidebar-action-menu";
+import { menuAnchor } from "./anchored-menu.mjs";
+import { accountBrowsers } from "./account-desktop-state.mjs";
+import { desktopTitle } from "./account-desktop-state.mjs";
+import { DesktopList, InstanceGroupHeader } from "./account-desktops";
+import { rememberDragRelease, reorderedTap } from "./reordered-tap.mjs";
 import { HostPluginsNav, HostPluginsSidebar, PluginPagesNav } from "./host-plugins";
 import { shortcut } from "./platform.mjs";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CircleAlert,
@@ -9,6 +14,8 @@ import {
   Folder,
   Globe2,
   LayoutGrid,
+  SquareArrowOutUpRight,
+  SquareTerminal,
   Monitor,
   MoreHorizontal,
   Network,
@@ -33,7 +40,7 @@ import { dropAfter, isClientProjectPath, moveItem, orderedProjects as sortProjec
 import { ProjectAppearanceDialog, ProjectIcon } from "./project-appearance";
 import { WorkspaceTabs } from "./workspace-tabs";
 import { clientStorageKey, getClientContext } from "./client-context.mjs";
-import { SESSION_PREVIEW_LIMIT, previewSessionRows, projectSessionRows, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
+import { SESSION_PREVIEW_LIMIT, endedTerminalTargets, previewSessionRows, projectSessionRows, runningTerminalTargets, sessionKey, unassignedTerminalTabs } from "./session-order.mjs";
 import { AccountMenu } from "./account";
 import { useSSHNavigation } from "./remote-hosts";
 import { useTranslation } from "./interface-language.mjs";
@@ -57,6 +64,30 @@ function SidebarTools({ storageKey, children }) {
   </>;
 }
 
+function TerminalActions({ busy, onClear, onStop }) {
+  const tr = useTranslation();
+  const [menu, setMenu] = useState(null);
+  const label = tr("{0} 的操作", tr("终端"));
+  return <>
+    <button type="button" className="icon-button terminal-actions-trigger"
+      aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(menu)}
+      aria-controls={menu ? "terminal-actions" : undefined} disabled={busy}
+      onClick={event => setMenu(menu ? null : menuAnchor(event))}>
+      <MoreHorizontal size={15} />
+    </button>
+    {menu && <SidebarActionMenu id="terminal-actions" menu={menu} label={label} onClose={() => setMenu(null)}>
+      {onClear && <button type="button" role="menuitem" disabled={busy}
+        onClick={() => { menu.anchor.focus(); onClear(); }}>
+        <Trash2 size={15} />{tr("清除已结束的终端")}
+      </button>}
+      {onStop && <button type="button" role="menuitem" className="menu-item-danger" disabled={busy}
+        onClick={() => onStop(menu.anchor)}>
+        <Power size={15} />{tr("停止全部运行中的终端")}
+      </button>}
+    </SidebarActionMenu>}
+  </>;
+}
+
 function ProjectActionMenu({
   menu,
   project,
@@ -73,111 +104,15 @@ function ProjectActionMenu({
   onRemove,
 }) {
   const tr = useTranslation();
-  const node = useRef(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  const [position, setPosition] = useState(() => ({
-    left: menu.point?.x ?? 8,
-    top: menu.point?.y ?? 8,
-    ready: false,
-  }));
 
-  useLayoutEffect(() => {
-    const element = node.current;
-    const anchor = menu.anchor;
-    if (!element || !anchor?.isConnected) {
-      closeRef.current();
-      return;
-    }
-    const rect = element.getBoundingClientRect();
-    const width = rect.width || 184;
-    const height = rect.height || 210;
-    const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
-    let left;
-    let top;
-    if (menu.point) {
-      left = clamp(menu.point.x, 8, window.innerWidth - width - 8);
-      top = clamp(menu.point.y, 8, window.innerHeight - height - 8);
-    } else {
-      const box = anchor.getBoundingClientRect();
-      left = clamp(box.right - width, 8, window.innerWidth - width - 8);
-      top = box.bottom + 4 + height <= window.innerHeight - 8
-        ? box.bottom + 4
-        : Math.max(8, box.top - height - 4);
-    }
-    setPosition({ left, top, ready: true });
-    const dismiss = (restoreFocus = false) => {
-      if (restoreFocus && anchor.isConnected) anchor.focus();
-      closeRef.current();
-    };
-    const outside = (event) => {
-      if (!element.contains(event.target) && !anchor.contains(event.target)) dismiss();
-    };
-    const keydown = (event) => {
-      if (event.defaultPrevented) return;
-      if (event.key === "Escape" || event.key === "Tab") {
-        if (event.key === "Escape") event.preventDefault();
-        event.stopPropagation();
-        dismiss(event.key === "Escape");
-      } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-        event.preventDefault();
-        const items = [...element.querySelectorAll("button:not(:disabled)")];
-        if (!items.length) return;
-        const index = items.indexOf(document.activeElement);
-        const next = event.key === "Home" ? 0
-          : event.key === "End" ? items.length - 1
-          : event.key === "ArrowUp" && index < 0 ? items.length - 1
-          : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
-        items[next]?.focus();
-      }
-    };
-    const closeCommand = () => dismiss(true);
-    const onScroll = (event) => {
-      if (!element.contains(event.target)) dismiss();
-    };
-    document.addEventListener("click", outside, true);
-    document.addEventListener("keydown", keydown);
-    document.addEventListener("scroll", onScroll, true);
-    document.addEventListener("cage-close-modal", closeCommand);
-    window.addEventListener("resize", closeCommand);
-    return () => {
-      document.removeEventListener("click", outside, true);
-      document.removeEventListener("keydown", keydown);
-      document.removeEventListener("scroll", onScroll, true);
-      document.removeEventListener("cage-close-modal", closeCommand);
-      window.removeEventListener("resize", closeCommand);
-    };
-  }, [menu]);
-
-  // A hidden menu cannot take focus, so wait until the position is applied.
-  useEffect(() => {
-    if (position.ready) node.current?.querySelector("button:not(:disabled)")?.focus();
-  }, [position.ready, menu]);
-
-  const act = (handler) => {
-    onClose();
-    handler?.();
-  };
-
-  return createPortal(
-    <div
-      ref={node}
-      id="project-action-menu"
-      className="menu project-action-menu"
-      role="menu"
-      aria-label={tr("{0} 的操作", project)}
-      style={{
-        left: position.left,
-        top: position.top,
-        visibility: position.ready ? "visible" : "hidden",
-      }}
-    >
+  return (
+    <SidebarActionMenu id="project-action-menu" menu={menu} label={tr("{0} 的操作", project)} onClose={onClose}>
       <button
         type="button"
         role="menuitem"
         title={tr("在 code-server 中打开项目目录")}
         disabled={!ready || busy}
-        onClick={() => act(onEditor)}
+        onClick={() => onEditor?.()}
       >
         <FileCode2 size={15} aria-hidden="true" />
         {tr("打开文件")}
@@ -186,7 +121,7 @@ function ProjectActionMenu({
         type="button"
         role="menuitem"
         disabled={busy || !onPin}
-        onClick={() => act(onPin)}
+        onClick={() => onPin?.()}
       >
         {pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />}
         {pinned ? tr("取消置顶") : tr("置顶")}
@@ -195,7 +130,7 @@ function ProjectActionMenu({
         type="button"
         role="menuitem"
         disabled={busy || clientShare || !onRename}
-        onClick={() => act(onRename)}
+        onClick={() => onRename?.()}
       >
         <Pencil size={15} aria-hidden="true" />
         {tr("重命名")}
@@ -204,7 +139,7 @@ function ProjectActionMenu({
         type="button"
         role="menuitem"
         disabled={busy || !onAppearance}
-        onClick={() => act(onAppearance)}
+        onClick={() => onAppearance?.()}
       >
         <Palette size={15} aria-hidden="true" />
         {tr("外观")}
@@ -213,7 +148,7 @@ function ProjectActionMenu({
         type="button"
         role="menuitem"
         disabled={busy || !ready || clientShare || !onEdit}
-        onClick={() => act(onEdit)}
+        onClick={() => onEdit?.()}
       >
         <PencilLine size={15} aria-hidden="true" />
         {tr("编辑项目")}
@@ -224,14 +159,63 @@ function ProjectActionMenu({
         role="menuitem"
         className="menu-item-danger"
         disabled={busy || clientShare || !onRemove}
-        onClick={() => act(onRemove)}
+        onClick={() => onRemove?.()}
       >
         <Trash2 size={15} aria-hidden="true" />
         {tr("移除项目")}
       </button>
-    </div>,
-    document.body,
+    </SidebarActionMenu>
   );
+}
+
+function BrowserRow({ item, name, selected, disabled, model, actions, onOpen, onClaudeWeb, onStatus, flat = false }) {
+  const tr = useTranslation();
+  const [menu, setMenu] = useState(null);
+  const { loginWindows, enrollmentID, enrollmentAccountID, authorizeAccount, cancelAccountLogin } = actions;
+  const shortcut = tr("打开 claude.ai") + (item ? " · " + name : "");
+  const label = tr("{0} 的操作", name);
+  const id = "browser-actions-" + (item?.id || "default");
+  const enrolling = Boolean(item && enrollmentID && enrollmentAccountID === item.account_id);
+  const authorizing = item && loginWindows.some(entry => entry.id === item.id);
+  const canAuthorize = item?.account_id && !item.unassigned && !item.account_bound && !authorizing;
+  const canSplit = model?.panes.length > 1 && model.panes.some(pane => pane.id === item?.id);
+  const canStop = item?.browser_only && item.running;
+  const hasMenu = canAuthorize || authorizing || enrolling || canSplit || canStop;
+  const main = flat || !item;
+  return <div className={"account-desktop-row browser-instance-row" + (selected ? " active" : "")}
+    onContextMenu={hasMenu ? event => { event.preventDefault(); setMenu(menuAnchor(event, event.currentTarget.querySelector(".sidebar-link"))); } : undefined}>
+    <button className="sidebar-link" title={name} aria-label={main ? tr("打开浏览器") : name}
+      aria-current={selected ? "page" : undefined} disabled={disabled}
+      onClick={() => { setMenu(null); onOpen(); }}
+      aria-keyshortcuts={hasMenu ? "Shift+F10" : undefined}
+      onKeyDown={event => {
+        if (hasMenu && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+          event.preventDefault();
+          setMenu(menuAnchor(event));
+        }
+      }}>
+      <Globe2 size={main ? 17 : 16} /><span className={main ? "instance-group-label" : "account-desktop-label"}>{main ? tr("浏览器") : name}</span>
+      {item?.browser_only && item.running && <span className="account-desktop-status" aria-hidden="true">●</span>}
+    </button>
+    {(item || onClaudeWeb) && <button type="button" className="icon-button" aria-label={shortcut} title={shortcut} disabled={disabled}
+      onClick={item ? () => model.act(item, "browser-claude") : onClaudeWeb}>
+      <img src={claudeLogo} width="17" height="17" alt="" />
+    </button>}
+    {menu && hasMenu && <SidebarActionMenu id={id} menu={menu} label={label} onClose={() => setMenu(null)}>
+      {canAuthorize && <button role="menuitem" disabled={disabled || Boolean(enrollmentID)}
+        onClick={() => authorizeAccount(item.account_id, true).catch(error => onStatus(error.message))}>
+        <SquareTerminal size={15} />{tr("授权 Code")}
+      </button>}
+      {authorizing && <button role="menuitem" disabled={disabled}
+        onClick={() => model.act(item, "browser-resume")}><SquareArrowOutUpRight size={15} />{tr("返回 Code 授权页")}</button>}
+      {enrolling && <button role="menuitem" disabled={disabled}
+        onClick={() => cancelAccountLogin().catch(error => onStatus(error.message))}><CircleAlert size={15} />{tr("取消授权")}</button>}
+      {canSplit &&
+        <button role="menuitem" disabled={disabled} onClick={() => model.hidePane(item.id)}><Monitor size={15} />{tr("退出分屏")}</button>}
+      {canStop && <button role="menuitem" disabled={disabled || authorizing || enrolling}
+        onClick={() => model.act(item, "stop", false, false, menu.anchor)}><Power size={15} />{tr("关闭实例")}</button>}
+    </SidebarActionMenu>}
+  </div>;
 }
 
 export function WorkspaceSidebar({
@@ -276,6 +260,8 @@ export function WorkspaceSidebar({
   onClose,
   onRename,
   onPin,
+  onDismissEndedTerminals,
+  onStopRunningTerminals,
   onSessionReorder,
   splitDrag,
   onNewTerminal,
@@ -291,7 +277,7 @@ export function WorkspaceSidebar({
   defaultDesktopRunning,
   onDefaultDesktopStop,
   accountDesktops,
-  onDesktopRename,
+  browserActions,
   desktopOpen,
   onEditor,
   onSettings,
@@ -307,6 +293,26 @@ export function WorkspaceSidebar({
   const [search, setSearch] = useState("");
   const query = search.trim().toLocaleLowerCase();
   const [collapsed, setCollapsed] = useState({});
+  const [browsersOpen, setBrowsersOpen] = useState(false);
+  const browsers = accountBrowsers(accountDesktops?.catalog);
+  const blockedBrowser = !ready || busy || Boolean(accountDesktops?.pending);
+  const openBrowser = async (claude = false) => {
+    if (accountDesktops && !accountDesktops.catalog) {
+      const next = await accountDesktops.getCatalog();
+      if (!next) return;
+      const choices = accountBrowsers(next);
+      if (choices.length > 1) return setBrowsersOpen(true);
+      if (choices.length === 1) return claude
+        ? accountDesktops.act(choices[0], "browser-claude")
+        : accountDesktops.selectBrowser(choices[0]);
+    }
+    return claude ? onClaudeWeb() : onBrowser();
+  };
+  const browserRow = item => <BrowserRow key={item.id} item={item} flat={browsers.length === 1}
+    name={item.account_id ? desktopTitle(item) : tr("浏览器")}
+    selected={desktopOpen && accountDesktops.panes.some(p => p.id === item.id && accountDesktops.isBrowser(p))}
+    disabled={blockedBrowser} model={accountDesktops} actions={browserActions}
+    onOpen={() => accountDesktops.selectBrowser(item)} onStatus={onAccountStatus} />;
   const [allSessionsShown, setAllSessionsShown] = useState({});
   const [projectMenu, setProjectMenu] = useState(null);
   const [appearanceFor, setAppearanceFor] = useState("");
@@ -338,8 +344,8 @@ export function WorkspaceSidebar({
     const drop = commit && projectDrop(event, current.path);
     if (drop) moveProject(current.path, drop.to, drop.after);
   };
-  const openProjectMenu = (path, anchor, point = null) => {
-    setProjectMenu((current) => !point && current?.path === path ? null : { path, anchor, point });
+  const openProjectMenu = (path, origin) => {
+    setProjectMenu((current) => !origin.point && current?.path === path ? null : { path, ...origin });
   };
   useEffect(() => {
     if (projectMenu && !projects.includes(projectMenu.path)) setProjectMenu(null);
@@ -371,6 +377,8 @@ export function WorkspaceSidebar({
   }, [active, activeWorkspace]);
   // Terminals whose project was removed still count toward the host limit and must stay closable.
   const otherTerminals = projectSessionRows(unassignedTerminalTabs(tabs, projects, projectGroups), [], saved, undefined, sessionBaseline.current);
+  const clearEnded = endedTerminalTargets(tabs).length > 0 && onDismissEndedTerminals;
+  const stopAll = runningTerminalTargets(tabs).length > 1 && onStopRunningTerminals;
   const mainSidebar = (
     <aside className="workspace-sidebar" aria-label={tr("项目与终端")} inert={plugins?.open}>
       <div className="sidebar-top">
@@ -409,36 +417,24 @@ export function WorkspaceSidebar({
       </label>
       <nav className="sidebar-navigation" aria-label={tr("主导航")}>
         <SidebarTools key={toolsKey} storageKey={toolsKey}>
-        <div className={`sidebar-browser-row ${!desktopOpen && !home && tabs.some((tab) => tab.id === active && tab.kind !== "terminal") ? "selected" : ""}`}>
-          <button
-            className="sidebar-link"
-            onClick={onBrowser}
-            disabled={!ready || busy}
-            aria-label={tr("打开浏览器")}
-            title={tr("打开浏览器")}
-          >
-            <Globe2 size={17} />
-            {tr("浏览器")}
-          </button>
-          <button
-            className="icon-button sidebar-claude-shortcut"
-            onClick={onClaudeWeb}
-            disabled={!ready || busy}
-            aria-label="claude.ai"
-            title={tr("打开 claude.ai")}
-          >
-            <img src={claudeLogo} width="18" height="18" alt="" />
-          </button>
+        <div className="account-desktop-nav browser-nav">
+          {!browsers.length ? <BrowserRow name={tr("浏览器")} selected={false} disabled={blockedBrowser}
+            actions={browserActions} onOpen={() => openBrowser()} onClaudeWeb={() => openBrowser(true)} /> :
+            browsers.length === 1 ? browserRow(browsers[0]) : <>
+            <InstanceGroupHeader icon={Globe2} label={tr("浏览器")} accessibleLabel={tr("浏览器")}
+              expanded={browsersOpen} active={!browsersOpen && desktopOpen && accountDesktops.panes.some(accountDesktops.isBrowser)}
+              onToggle={() => setBrowsersOpen(open => !open)} />
+            {browsersOpen && <div className="account-desktop-list">{browsers.map(browserRow)}</div>}
+          </>}
         </div>
         {accountDesktops ? (
           <DesktopList
             model={accountDesktops}
             disabled={!running || busy}
-            selected={desktopOpen}
+            selected={desktopOpen && (!accountDesktops.panes.length || accountDesktops.panes.some(p => !accountDesktops.isBrowser(p)))}
             defaultRunning={defaultDesktopRunning}
             onDefault={onClaudeDesktop}
             onDefaultStop={onDefaultDesktopStop}
-            onRename={onDesktopRename}
           />
         ) : (
           <div className={`account-desktop-row ${desktopOpen ? "active" : ""}`}>
@@ -495,6 +491,7 @@ export function WorkspaceSidebar({
         <div className="sidebar-section-heading">
           <span>{tr("项目")}</span>
           <span className="sidebar-section-actions">
+            {(clearEnded || stopAll) && <TerminalActions busy={busy} onClear={clearEnded} onStop={stopAll} />}
             {onProjectRefresh && (
               <button
                 className="icon-button"
@@ -577,12 +574,13 @@ export function WorkspaceSidebar({
                     if (busy) return;
                     event.preventDefault();
                     const more = event.currentTarget.parentElement?.querySelector(".project-more-button") || event.currentTarget;
-                    openProjectMenu(path, more, { x: event.clientX, y: event.clientY });
+                    openProjectMenu(path, menuAnchor(event, more));
                   }}
+                  onPointerUpCapture={rememberDragRelease}
                   onPointerDown={event => {
                     if (event.button !== 0 || !event.isPrimary) return;
                     suppressProjectClick.current = false;
-                    if (projects.length < 2) return;
+                    if (projects.length < 2 || reorderedTap(event)) return;
                     projectPointer.current = { path, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
                     event.currentTarget.setPointerCapture(event.pointerId);
                   }}
@@ -602,7 +600,7 @@ export function WorkspaceSidebar({
                       if (busy) return;
                       event.preventDefault();
                       const more = event.currentTarget.parentElement?.querySelector(".project-more-button") || event.currentTarget;
-                      openProjectMenu(path, more);
+                      openProjectMenu(path, { anchor: more });
                       return;
                     }
                     if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -641,11 +639,7 @@ export function WorkspaceSidebar({
                   disabled={!running || busy}
                   onClick={(event) => {
                     setProjectMenu(null);
-                    setCollapsed((previous) => ({
-                      ...previous,
-                      [path]: false,
-                    }));
-                    onNewTerminal(path, event.currentTarget);
+                    onNewTerminal(path, menuAnchor(event));
                   }}
                 >
                   <Plus size={15} />
@@ -659,7 +653,7 @@ export function WorkspaceSidebar({
                   aria-expanded={projectMenu?.path === path}
                   aria-controls={projectMenu?.path === path ? "project-action-menu" : undefined}
                   disabled={busy}
-                  onClick={(event) => openProjectMenu(path, event.currentTarget)}
+                  onClick={(event) => openProjectMenu(path, menuAnchor(event))}
                 >
                   <MoreHorizontal size={15} />
                 </button>

@@ -10,13 +10,13 @@ import { useTranslation } from "./interface-language.mjs";
 import { Modal } from "./modal";
 import { NetworkLatency } from "./network-latency";
 import { NetworkSpeed } from "./network-speed";
-import { exitStatusLabel } from "./safety-state.mjs";
+import { exitStatusLabel, networkLabel } from "./safety-state.mjs";
 
 export function EnvironmentMenu({ status, settings, network, proxy, audio, runtimeLabel, busy,
   connected, visible, stopping, onSafety, onSettings, onDetails, onStop }) {
   const tr = useTranslation();
   const [anchor, setAnchor] = useState(null);
-  const healthy = status.ready && network.mode === "open";
+  const healthy = status.ready && network.healthy;
   const label = healthy ? tr("环境运行正常") : runtimeLabel;
   const enabled = status.vm_running && !busy && connected;
   const close = () => setAnchor(null);
@@ -34,14 +34,14 @@ export function EnvironmentMenu({ status, settings, network, proxy, audio, runti
       aria-expanded={Boolean(anchor)} aria-label={tr("运行环境")} title={tr("运行环境") + " · " + label}
       onClick={event => setAnchor(event.currentTarget)}>
       <Activity size={16} />
-      <i className={"status-dot " + network.mode} />
+      <i className={"status-dot " + (network.dnsUnavailable ? "warning" : network.mode)} />
     </button>
     {anchor && createPortal(
       <Modal title="运行环境" anchor={anchor} onClose={close}>
         <div className="environment-panel" data-environment-dialog="true">
           <button className="environment-row" onClick={() => run(onSafety)} title={tr("网络与隔离检查")}>
             <EnvironmentShield size={16} healthy={healthy} />
-            <strong>{label}</strong><small>{tr(network.label)}</small>
+            <strong>{label}</strong><small>{networkLabel(network, tr)}</small>
           </button>
           <button className="environment-row" onClick={() => run(() => onSettings("network"))}>
             <MapPin size={15} />
