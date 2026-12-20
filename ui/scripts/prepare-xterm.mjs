@@ -18,5 +18,9 @@ const replacement = `_keyDown(e){
   if (`;
 const generated = new URL("../.generated/", import.meta.url);
 mkdirSync(generated, { recursive: true });
-writeFileSync(new URL("xterm.mjs", generated),
-  source.replace(original, replacement).replace("//# sourceMappingURL=xterm.mjs.map", ""));
+const patched = source.replace(original, replacement)
+  .replace("_finalizeComposition(t){if(this._compositionView", "_finalizeComposition(t){if(!this._isComposing&&!this._isSendingComposition)return;if(this._compositionView");
+if (patched === source.replace(original, replacement)) {
+  throw new Error("Review the xterm composition finalization guard when updating @xterm/xterm");
+}
+writeFileSync(new URL("xterm.mjs", generated), patched.replace("//# sourceMappingURL=xterm.mjs.map", ""));
