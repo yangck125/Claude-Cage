@@ -720,9 +720,15 @@ button.large {
 }
 .sidebar-footer-actions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, 28px);
+  grid-template-columns: minmax(0, 1fr) repeat(2, 28px);
   align-items: center;
   gap: 2px;
+}
+.sidebar-footer-actions:has(> .app-update-button) {
+  grid-template-columns: minmax(0, 1fr) repeat(3, 28px);
+}
+.sidebar-footer-actions:not(:has(> .app-update-button)) > .account-menu-root .account-trigger {
+  justify-content: flex-start;
 }
 .sidebar-footer-actions > .icon-button,
 .sidebar-footer-actions > .app-update-button,

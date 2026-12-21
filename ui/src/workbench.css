@@ -4,51 +4,40 @@
   --quiet: color-mix(in srgb, var(--sidebar-ink) 67%, var(--frame));
   --wash: color-mix(in srgb, var(--sidebar-ink) 8%, var(--frame));
   --workbench-header-height: 36px;
+  --frame-inset: 7px;
   background: var(--frame);
-  padding: 0 7px 0 0;
+  padding: 0 var(--frame-inset) 0 0;
 }
-.client-shell:has(.ssh-navigation) > .client-toolbar { display: none; }
-/* Use the titlebar only when the strip is the first row of the window. */
+.client-shell:has(.ssh-navigation, .sidebar-collapsed .workbench-shell) > .client-toolbar { display: none; }
 .client-shell[data-mac-titlebar] { padding-top: 28px; background: var(--sidebar, var(--chrome)); }
-.client-shell[data-mac-titlebar]:has(.terminal-strip):not(:has(> :is(.local-background, .client-error))) {
-  padding-top: 0;
-  /* The native window buttons are centred 16pt below the top edge. */
-  --strip-height: 32px;
-  --strip-top: 0px;
-  --window-controls: 86px;
-  --sidebar-inset: 28px;
-  /* Keep the SSH picker accessible when its sidebar button is hidden. */
-  &:has(.sidebar-collapsed) > .client-toolbar {
-    position: absolute;
-    left: 84px;
-    top: 0;
+.client-shell[data-mac-titlebar]:has(.workbench-shell) {
+  /* Keep both sidebar controls beside the native window buttons in every view. */
+  --titlebar-height: 32px;
+  --window-controls: 84px;
+  padding-top: var(--titlebar-height);
+  & .sidebar-collapse,
+  & .workbench-shell > .compact-workbench-controls {
+    position: fixed;
     z-index: 6;
-    height: var(--strip-height);
-    min-height: 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-  }
-  & > .client-toolbar > :not(.ssh-fallback) { display: none; }
-  & .ssh-fallback {
-    padding: 0;
-    width: 28px;
-    min-height: 28px;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
+    top: calc((var(--titlebar-height) - 28px) / 2);
+    left: var(--window-controls);
     color: var(--muted);
-    font-size: 0;
-    gap: 0;
   }
-  & .ssh-fallback:hover { background: var(--hover); color: var(--strong); }
-  &:has(> .client-toolbar) { --window-controls: 112px; }
-  & .strip-sheet { top: 3px; }
-  & .strip-item > button[role="tab"] { min-height: 0; }
+  & .sidebar-top .ssh-navigation {
+    margin-inline: auto 0;
+  }
+  &:has(.terminal-strip):not(:has(> :is(.local-background, .client-error))) {
+    padding-top: 0;
+    --strip-height: var(--titlebar-height);
+    --strip-top: 0px;
+    --sidebar-inset: var(--titlebar-height);
+    & .strip-sheet { top: 3px; }
+    & .strip-item > button[role="tab"] { min-height: 0; }
+  }
 }
 .workbench-shell .workspace-sidebar { padding-top: var(--sidebar-inset, 0); }
-.sidebar-collapsed .terminal-strip { padding-left: var(--window-controls, 10px); }
-.sidebar-collapsed .workbench-shell { padding-inline-start: 7px; }
+.sidebar-collapsed .terminal-strip { padding-left: calc(var(--window-controls, 17px) - var(--frame-inset)); }
+.sidebar-collapsed .workbench-shell { padding-inline-start: var(--frame-inset); }
 .workbench-shell .workbench-main { background: transparent; }
 .workbench-main > :is(.workspace, .management-page) {
   border-radius: 12px;
@@ -187,10 +176,14 @@
 }
 .compact-alert .modal-footer button:not(.primary) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .compact-alert .modal-footer button:not(.primary):hover { background: color-mix(in srgb, var(--ink) 13%, transparent); }
-.compact-workbench-controls { display: inline-flex; align-items: center; flex: none; gap: 2px; }
-.terminal-chrome .compact-workbench-controls {
+.compact-workbench-controls {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
   gap: 4px;
   color: var(--muted);
+}
+.terminal-chrome .compact-workbench-controls {
   padding-inline-end: 12px;
   margin-inline-end: 9px;
   position: relative;
@@ -203,25 +196,27 @@
   width: 1px;
   background: var(--line);
 }
-.terminal-chrome .compact-workbench-controls > button {
+.client-shell[data-mac-titlebar] .sidebar-collapse,
+.compact-workbench-controls > button,
+.terminal-strip > .icon-button {
   flex: none;
   width: 28px;
   height: 28px;
   min-height: 28px;
 }
-.terminal-chrome .sidebar-expand-logo { display: none; }
-.terminal-chrome .sidebar-expand-icon { display: block; width: 16px; height: 16px; }
-.terminal-chrome .app-update-button {
+.compact-workbench-controls .sidebar-expand-logo { display: none; }
+.compact-workbench-controls .sidebar-expand-icon { display: block; width: 16px; height: 16px; }
+.compact-workbench-controls .app-update-button {
   border-radius: 7px;
   background: transparent;
   color: var(--warning);
   box-shadow: none;
 }
-.terminal-chrome .app-update-button:hover:not(:disabled) { background: var(--hover); box-shadow: none; color: var(--warning); }
-.terminal-chrome .app-update-button.failed { color: var(--danger); }
-.terminal-chrome .app-update-button:not(.busy) svg { width: 16px; height: 16px; }
-.terminal-chrome .app-update-ring-track { stroke: var(--line); }
-.terminal-chrome .app-update-percent { font-size: 9px; }
+.compact-workbench-controls .app-update-button:hover:not(:disabled) { background: var(--hover); box-shadow: none; color: var(--warning); }
+.compact-workbench-controls .app-update-button.failed { color: var(--danger); }
+.compact-workbench-controls .app-update-button:not(.busy) svg { width: 16px; height: 16px; }
+.compact-workbench-controls .app-update-ring-track { stroke: var(--line); }
+.compact-workbench-controls .app-update-percent { font-size: 9px; }
 .workbench-main > .desktop-sidebar-reveal, .workbench-mic, .workbench-notice {
   position: absolute;
   z-index: 12;
@@ -309,18 +304,18 @@
 .strip-item {
   position: relative;
   flex: none;
-  max-width: min(238px, 62vw);
+  max-width: min(246px, 62vw);
   height: 100%;
   border-radius: 9px 9px 0 0;
 }
 .strip-item:hover { color: var(--strong); background: var(--wash); }
-.strip-opening {
-  padding: 0 29px 0 13px;
+.strip-opening, .strip-item > button[role="tab"] {
+  padding: 0 34px 0 15px;
   gap: 7px;
   font-size: .893rem;
   font-weight: 500;
-  pointer-events: none;
 }
+.strip-opening { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .strip-opening svg { animation: strip-opening-spin .9s linear infinite; }
 }
@@ -353,11 +348,7 @@
   width: 100%;
   height: 100%;
   min-width: 0;
-  padding: 0 29px 0 13px;
-  gap: 7px;
   justify-content: start;
-  font-size: .893rem;
-  font-weight: 500;
   background: none;
   border: 0;
   color: inherit;
@@ -370,7 +361,7 @@
 .strip-item[data-ended] span { text-decoration: line-through; color: var(--muted); }
 .strip-item .strip-close {
   position: absolute;
-  right: 6px;
+  right: 8px;
   width: 20px;
   height: 20px;
   min-height: 20px;

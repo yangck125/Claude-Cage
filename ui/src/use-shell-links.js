@@ -15,7 +15,7 @@ export function useShellTitles(tabs, scope, states) {
     const previous = !tab.incognito && cached[id];
     const title = states[id]?.title ?? (typeof previous === "string" ? previous : undefined);
     titles[id] = title;
-    if (!tab.incognito && title) saved[id] = title;
+    if (!tab.incognito && (title || states[id]?.title === "")) saved[id] = title || "";
   }
   const snapshot = JSON.stringify(saved);
   useEffect(() => {

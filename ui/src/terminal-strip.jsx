@@ -20,7 +20,7 @@ function stripPosition(start, x, scroll) {
   return { index, offset: position * direction };
 }
 
-export function TerminalStrip({ tabs, active, saved, busy, opening = 0, onSelect, onClose, onCreate, onReorder, menu }) {
+export function TerminalStrip({ tabs, active, saved, busy, opening = 0, sidebarButton, onSelect, onClose, onCreate, onReorder, menu }) {
   const tr = useTranslation();
   const list = useRef(null);
   const pointer = useRef(null);
@@ -161,6 +161,7 @@ export function TerminalStrip({ tabs, active, saved, busy, opening = 0, onSelect
   };
 
   return <div className="terminal-strip">
+    {sidebarButton}
     <div ref={list} role="tablist" aria-label={tr("终端")} onKeyDown={navigate} className={drag ? "is-dragging" : undefined}>
       {tabs.map(tab => {
         const selected = active === tab.id;

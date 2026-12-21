@@ -2236,12 +2236,14 @@ function App() {
     proxy={proxy} audio={audio} runtimeLabel={runtimeLabel} busy={busy} connected={!connectionError}
     visible={windowVisible} stopping={Boolean(startRequest) || (status?.job?.kind === "stop" && busy)}
     onSafety={() => setSafetyOpen(true)} onSettings={openSettings} onDetails={() => setDetails(true)} onStop={stop} />;
-  const sidebarButton = side => sidebarCollapsed && side !== "right" &&
+  const showTerminalStrip = terminal && !showHome && !managementPage && !split && !visibleTerminalTree;
+  const sidebarControls = sidebarCollapsed &&
     <div className="compact-workbench-controls">
       <ExpandSidebar onClick={() => persist("cage-sidebar-collapsed", false, setSidebarCollapsed)} />
-      {environmentMenu}
       <AppUpdateButton updates={appUpdates} />
     </div>;
+  const inlineSidebarControls = !window.cageTitlebar && !showTerminalStrip && sidebarControls;
+  const sidebarButton = side => side !== "right" && inlineSidebarControls;
   const expandButton = tab => (split || visibleTerminalTree) && tab && <ExpandPane onClick={() => {
     if (visibleTerminalTree) setTerminalGroups(previous => previous.filter(tree => !containsPane(tree, tab.id)));
     setLayout({ active: tab.id });
@@ -2542,6 +2544,7 @@ function App() {
         style={sidebarWidth === DEFAULT_SIDEBAR_WIDTH && shownSidebarWidth === DEFAULT_SIDEBAR_WIDTH ? undefined : { "--sidebar-width": `${shownSidebarWidth}px` }}
         inert={settingsOpen || undefined}
       >
+        {window.cageTitlebar && !showTerminalStrip && sidebarControls}
         {!sidebarCollapsed && (
           <>
           <WorkspaceSidebar
@@ -2648,14 +2651,15 @@ function App() {
           </>
         )}
         <div className="workbench-main">
-          {terminal && !showHome && !managementPage && !split && !visibleTerminalTree && (
+          {showTerminalStrip && (
             <TerminalStrip tabs={switchTabs} active={active} saved={labels} busy={busy} onReorder={reorder}
+              sidebarButton={sidebarControls}
               opening={openingShells.filter(item => item.scope === layoutScope && item.path === current.workspace && !item.split).length}
               onSelect={select} onClose={closeTab} onCreate={newTerminalHere} menu={terminalMenuAt("strip")} />
           )}
-          {!managementPage && showHome && (sidebarCollapsed || busy) && (
+          {!managementPage && showHome && (inlineSidebarControls || busy) && (
             <div className="home-floating-chrome">
-              {sidebarButton()}
+              {inlineSidebarControls}
               {busy && <div className="progress-line" />}
             </div>
           )}
@@ -2679,7 +2683,7 @@ function App() {
             <main className="management-page" aria-labelledby={managementPage + "-title"}>
               {!pluginDesktopOpen && (
                 <header className="chrome management-header">
-                  {sidebarButton()}
+                  {inlineSidebarControls}
                   <h1 id={managementPage + "-title"} tabIndex={-1}>{managementPage === "tailscale" ? "Tailscale" : managementPage === "plugins" && pluginPage ? pluginPageTitle(hostPlugins, pluginPage) : managementPage === "plugin-view" ? openPage?.title || tr("插件页面") : tr("Claude 账号管理")}</h1>
                 </header>
               )}
@@ -3033,8 +3037,8 @@ function App() {
               </div>
             )}
           </main>
-          {sidebarCollapsed && (pluginDesktopOpen || (!managementPage && desktopOpen && !storageRecovery)) && (
-            <div className="desktop-sidebar-reveal">{sidebarButton()}</div>
+          {inlineSidebarControls && (pluginDesktopOpen || (!managementPage && desktopOpen && !storageRecovery)) && (
+            <div className="desktop-sidebar-reveal">{inlineSidebarControls}</div>
           )}
           {mic.demand && <div className="workbench-mic"><MicrophoneIndicator mic={mic} /></div>}
           {(toast || ((!showHome || managementPage) && (busy || (running && !status.ready)))) && (

@@ -379,6 +379,16 @@ export function WorkspaceSidebar({
   const otherTerminals = projectSessionRows(unassignedTerminalTabs(tabs, projects, projectGroups), [], saved, undefined, sessionBaseline.current);
   const clearEnded = endedTerminalTargets(tabs).length > 0 && onDismissEndedTerminals;
   const stopAll = runningTerminalTargets(tabs).length > 1 && onStopRunningTerminals;
+  const collapseButton = (
+    <button
+      className="icon-button sidebar-collapse"
+      onClick={onCollapse}
+      aria-label={tr("收起侧栏")}
+      title={tr("收起侧栏")}
+    >
+      <PanelLeftClose size={16} />
+    </button>
+  );
   const mainSidebar = (
     <aside className="workspace-sidebar" aria-label={tr("项目与终端")} inert={plugins?.open}>
       <div className="sidebar-top">
@@ -400,14 +410,7 @@ export function WorkspaceSidebar({
           <span>{client.mode === "remote" ? client.name || "SSH" : tr("本机")}</span>
           <ChevronDown size={12} />
         </button>}
-        <button
-          className="icon-button"
-          onClick={onCollapse}
-          aria-label={tr("收起侧栏")}
-          title={tr("收起侧栏")}
-        >
-          <PanelLeftClose size={17} />
-        </button>
+        {!window.cageTitlebar && collapseButton}
       </div>
       <label className="sidebar-search">
         <Search size={14} />
@@ -774,6 +777,7 @@ export function WorkspaceSidebar({
   ) : null;
   return (
     <div className="workspace-sidebar-stack">
+      {window.cageTitlebar && !plugins?.open && collapseButton}
       {mainSidebar}
       {activeProjectMenu}
       {appearanceFor && onProjectAppearance && projects.includes(appearanceFor) && createPortal(
