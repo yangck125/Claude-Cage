@@ -21,6 +21,53 @@ enum CageDiagnostics {
 private final class WorkbenchWebView: WKWebView {
     var preciseScrolling: Bool?
     private var titlebarPress: NSEvent?
+    private var markedTextTracker = PinyinMarkedTextTracker()
+
+    private var activeInputSource: String? {
+        inputContext?.selectedKeyboardInputSource ?? NSTextInputContext.current?.selectedKeyboardInputSource
+    }
+
+    @objc(setMarkedText:selectedRange:replacementRange:)
+    private func cageSetMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        markedTextTracker.setMarkedText(string, inputSource: activeInputSource)
+        typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, NSRange, NSRange) -> Void
+        let sel = #selector(NSTextInputClient.setMarkedText(_:selectedRange:replacementRange:))
+        if let imp = class_getMethodImplementation(WKWebView.self, sel) {
+            unsafeBitCast(imp, to: Fn.self)(self, sel, string as AnyObject, selectedRange, replacementRange)
+        }
+    }
+
+    @objc(unmarkText)
+    private func cageUnmarkText() {
+        if let replacement = markedTextTracker.replacementForUnmark(inputSource: activeInputSource) {
+            typealias InsertFn = @convention(c) (AnyObject, Selector, AnyObject, NSRange) -> Void
+            let sel = #selector(NSTextInputClient.insertText(_:replacementRange:))
+            if let imp = class_getMethodImplementation(WKWebView.self, sel) {
+                unsafeBitCast(imp, to: InsertFn.self)(self, sel, replacement as NSString, NSRange(location: NSNotFound, length: 0))
+                return
+            }
+        }
+        typealias Fn = @convention(c) (AnyObject, Selector) -> Void
+        let sel = #selector(NSTextInputClient.unmarkText)
+        if let imp = class_getMethodImplementation(WKWebView.self, sel) {
+            unsafeBitCast(imp, to: Fn.self)(self, sel)
+        }
+    }
+
+    @objc(insertText:replacementRange:)
+    private func cageInsertText(_ string: Any, replacementRange: NSRange) {
+        markedTextTracker.clear()
+        typealias Fn = @convention(c) (AnyObject, Selector, AnyObject, NSRange) -> Void
+        let sel = #selector(NSTextInputClient.insertText(_:replacementRange:))
+        if let imp = class_getMethodImplementation(WKWebView.self, sel) {
+            unsafeBitCast(imp, to: Fn.self)(self, sel, string as AnyObject, replacementRange)
+        }
+    }
+
+    override func insertText(_ insertString: Any) {
+        markedTextTracker.clear()
+        super.insertText(insertString)
+    }
 
     override func mouseDown(with event: NSEvent) {
         titlebarPress = convert(event.locationInWindow, from: nil).y <= 45 ? event : nil

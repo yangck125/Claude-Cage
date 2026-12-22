@@ -101,6 +101,37 @@ enum NativeInputTests {
         precondition(window.firstResponder !== input, "native input remained firstResponder after WebView replacement")
         precondition(replacement.scripts.isEmpty, "stale IME events leaked into the replacement WebView")
         precondition(!input.handle(["operation":"deactivate", "owner":activeOwner]))
-        print("Native input F1-F20 down/up, coordinates, window movement, resize, stale owner, and WebView reload checks passed")
+        // Pinyin syllable-segmentation spaces in WKWebView marked text must be
+        // stripped when unmarkText commits on an input-source switch ("中/英").
+        var tracker = PinyinMarkedTextTracker()
+        tracker.setMarkedText(NSAttributedString(string: "ni hao"), inputSource: "com.apple.inputmethod.SCIM.ITABC")
+        precondition(tracker.replacementForUnmark(inputSource: "com.apple.keylayout.ABC") == "nihao",
+                     "Pinyin unmarkText did not strip syllable space after source switch")
+        precondition(tracker.replacementForUnmark(inputSource: "com.apple.inputmethod.SCIM.ITABC") == nil,
+                     "tracker was not cleared after unmarkText")
+        tracker.setMarkedText("ni\u{2006}hao shi jie", inputSource: "com.apple.inputmethod.SCIM.Shuangpin")
+        precondition(tracker.replacementForUnmark(inputSource: nil) == "nihaoshijie",
+                     "Pinyin unmarkText did not strip multi-syllable or U+2006 spaces")
+        tracker.setMarkedText("你好 shi jie", inputSource: "com.apple.inputmethod.TCIM.Pinyin")
+        precondition(tracker.replacementForUnmark(inputSource: nil) == "你好shijie",
+                     "Pinyin unmarkText did not preserve partial Hanzi with unspaced Pinyin")
+        tracker.setMarkedText("ni", inputSource: "com.apple.inputmethod.SCIM.ITABC")
+        precondition(tracker.replacementForUnmark(inputSource: nil) == nil,
+                     "single-syllable Pinyin without spaces should use default unmarkText")
+        tracker.setMarkedText("ni hao", inputSource: "com.apple.inputmethod.SCIM.ITABC")
+        tracker.clear()
+        precondition(tracker.replacementForUnmark(inputSource: "com.apple.inputmethod.SCIM.ITABC") == nil,
+                     "insertText clear did not drop stale marked text")
+        tracker.setMarkedText("ni hao", inputSource: "com.apple.inputmethod.SCIM.ITABC")
+        tracker.setMarkedText("", inputSource: "com.apple.inputmethod.SCIM.ITABC")
+        precondition(tracker.replacementForUnmark(inputSource: "com.apple.inputmethod.SCIM.ITABC") == nil,
+                     "empty setMarkedText did not clear marked text")
+        tracker.setMarkedText("hello world", inputSource: "com.apple.keylayout.ABC")
+        precondition(tracker.replacementForUnmark(inputSource: "com.apple.keylayout.ABC") == nil,
+                     "non-Pinyin input source spaces must not be stripped")
+        tracker.setMarkedText("ni hao", inputSource: "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese")
+        precondition(tracker.replacementForUnmark(inputSource: nil) == nil,
+                     "Japanese input source must not be treated as Pinyin")
+        print("Native input F1-F20 down/up, coordinates, window movement, resize, stale owner, Pinyin unmark, and WebView reload checks passed")
     }
 }

@@ -165,6 +165,11 @@ export function AppUpdateButton({ updates }) {
   const { state, run, available, startupFailure, coolingDown } = updates;
   const busy = activePhases.has(state.phase);
   const failed = state.phase === "failed";
+  // The custom Cage build is intentionally kept on its custom branch. The
+  // updater can discover the official signed release and mark it as an
+  // officialUpgrade, but that release would discard this build's changes.
+  // Keep the workbench free of a misleading download action in that state.
+  const officialUpgrade = state.officialUpgrade === true;
   // A platform that installs packages itself reports "manual" with the newer
   // version; the button then opens the release page instead of installing.
   const manual = state.phase === "manual";
@@ -183,7 +188,7 @@ export function AppUpdateButton({ updates }) {
     const timer = setTimeout(() => setFailure(""), 8000);
     return () => clearTimeout(timer);
   }, [failure]);
-  if (!available || (!visible && !startupFailure)) return null;
+  if (!available || officialUpgrade || (!visible && !startupFailure)) return null;
   const downloading = state.phase === "downloading";
   const percent = state.totalBytes > 0
     ? Math.max(0, Math.min(100, Math.floor((state.receivedBytes || 0) / state.totalBytes * 100)))

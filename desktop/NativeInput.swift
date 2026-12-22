@@ -188,3 +188,60 @@ final class CageNativeInput: NSView, NSTextInputClient {
         return window?.convertToScreen(caret) ?? .zero
     }
 }
+
+// macOS Simplified/Traditional Pinyin inserts visual spaces between syllables
+// in marked text (e.g. "ni hao"). When switching input sources with the
+// CapsLock ("中/英") key inside WKWebView, macOS calls unmarkText() instead of
+// insertText("nihao"), which makes WebKit commit the spaced preedit string.
+// Track active Pinyin marked text so unmarkText() can commit the unspaced text.
+struct PinyinMarkedTextTracker {
+    private(set) var markedText = ""
+    private(set) var markedInputSource: String?
+
+    static func isPinyinInputSource(_ source: String?) -> Bool {
+        guard let source, !source.isEmpty else { return false }
+        if source == "com.apple.inputmethod.SCIM.ITABC" ||
+           source == "com.apple.inputmethod.SCIM.Shuangpin" ||
+           source == "com.apple.inputmethod.TCIM.Pinyin" ||
+           source == "com.apple.inputmethod.TCIM.Shuangpin" {
+            return true
+        }
+        let lower = source.lowercased()
+        return lower.contains("pinyin") || lower.contains("shuangpin")
+    }
+
+    private static func extractString(_ value: Any) -> String {
+        if let attributed = value as? NSAttributedString { return attributed.string }
+        if let string = value as? String { return string }
+        return ""
+    }
+
+    mutating func setMarkedText(_ value: Any, inputSource: String?) {
+        let text = Self.extractString(value)
+        guard !text.isEmpty else {
+            clear()
+            return
+        }
+        markedText = text
+        if let inputSource, !inputSource.isEmpty {
+            markedInputSource = inputSource
+        }
+    }
+
+    mutating func clear() {
+        markedText = ""
+        markedInputSource = nil
+    }
+
+    mutating func replacementForUnmark(inputSource: String?) -> String? {
+        let text = markedText
+        let source = markedInputSource ?? inputSource
+        clear()
+        guard !text.isEmpty, Self.isPinyinInputSource(source) else { return nil }
+        let stripped = text
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "\u{2006}", with: "")
+        guard !stripped.isEmpty, stripped != text else { return nil }
+        return stripped
+    }
+}
