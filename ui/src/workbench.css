@@ -484,7 +484,7 @@
   min-height: 30px;
   transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
 }
-.workbench-shell .project-disclosure > :is(svg, .project-claude-icon):first-child { width: 15px; height: 15px; }
+.workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
 .workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
 .terminal-strip .is-dragging .strip-item[data-dragging],
 .sidebar-tabs.is-dragging .sidebar-tab.dragging {

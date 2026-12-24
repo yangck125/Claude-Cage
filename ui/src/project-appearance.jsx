@@ -3,13 +3,10 @@ import { BookOpen, Check, FileCode2, Folder, FolderOpen, Sparkles, Star } from "
 import { Modal } from "./modal";
 import { useTranslation } from "./interface-language.mjs";
 import { PROJECT_COLORS, PROJECT_ICONS, projectAppearance } from "./workspace-state.mjs";
-import claudeLogo from "./claude-logo.svg";
 
 const ICONS = { code: FileCode2, star: Star, book: BookOpen, spark: Sparkles };
 
 export function ProjectIcon({ icon, expanded, size = 16 }) {
-  if (icon === "claude")
-    return <img className="project-claude-icon" src={claudeLogo} width={size} height={size} alt="" draggable={false} />;
   const Icon = ICONS[icon];
   if (Icon) return <Icon size={size} aria-hidden="true" />;
   return expanded ? <FolderOpen size={size} aria-hidden="true" /> : <Folder size={size} aria-hidden="true" />;
@@ -19,7 +16,7 @@ function labels(tr) {
   // Literal tr() calls keep these texts in the locale catalog check.
   return {
     color: { "": tr("默认"), blue: tr("蓝色"), green: tr("绿色"), yellow: tr("黄色"), red: tr("红色"), purple: tr("紫色") },
-    icon: { "": tr("默认"), code: tr("代码"), star: tr("收藏"), book: tr("文档"), spark: tr("实验"), claude: tr("Claude") },
+    icon: { "": tr("默认"), code: tr("代码"), star: tr("收藏"), book: tr("文档"), spark: tr("实验") },
   };
 }
 

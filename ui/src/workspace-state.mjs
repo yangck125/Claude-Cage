@@ -65,7 +65,7 @@ export function togglePinnedProject(pinnedProjects = [], path) {
 // Project markers shared by the sidebar and launcher. Values match these fixed
 // ids and never used as CSS, HTML or paths; anything else means "default".
 export const PROJECT_COLORS = ["blue", "green", "yellow", "red", "purple"];
-export const PROJECT_ICONS = ["code", "star", "book", "spark", "claude"];
+export const PROJECT_ICONS = ["code", "star", "book", "spark"];
 
 export function projectAppearance(saved, path) {
   const entry = saved && typeof saved === "object" && Object.hasOwn(saved, path) ? saved[path] : null;
