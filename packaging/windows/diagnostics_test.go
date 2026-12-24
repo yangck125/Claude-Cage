@@ -153,7 +153,7 @@ func TestRegistrationFailureIsNotReportedAsSuccess(t *testing.T) {
 	}
 	langText := string(languages)
 	for _, lang := range []string{
-		"SIMPCHINESE", "TRADCHINESE", "RUSSIAN", "ARABIC", "FARSI", "KOREAN",
+		"SIMPCHINESE", "ENGLISH", "TRADCHINESE", "RUSSIAN", "ARABIC", "FARSI", "KOREAN",
 		"SPANISH", "BURMESE", "BELARUSIAN", "PASHTO", "DARI", "AMHARIC",
 		"SOMALI", "TIGRINYA", "FRENCH",
 	} {

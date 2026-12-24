@@ -13,6 +13,9 @@
     IntOp $0 $0 & 0x03ff
     ; IntOp writes decimal text, and the LogicLib switch compares strings.
     ${Switch} $0
+      ${Case} 9
+        StrCpy $LANGUAGE ${LANG_ENGLISH}
+        ${Break}
       ${Case} 25
         StrCpy $LANGUAGE ${LANG_RUSSIAN}
         ${Break}

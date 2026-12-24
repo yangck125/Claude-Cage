@@ -57,6 +57,7 @@
   font-size: 0.9286rem;
   font-weight: 560;
   color: var(--strong);
+  white-space: nowrap;
 }
 .appearance-row p {
   margin: 4px 0 0;
@@ -390,7 +391,8 @@
   text-align: center;
 }
 .appearance-control .inline-select {
-  min-width: 120px;
+  width: max-content;
+  min-width: 11.5rem;
   font-size: 0.929rem;
 }
 .appearance-sample {

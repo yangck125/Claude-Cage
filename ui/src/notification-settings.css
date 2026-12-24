@@ -98,7 +98,9 @@
 
 .settings-page .notification-row-control {
   flex: none;
-  min-width: 152px;
+  align-self: center;
+  min-width: 132px;
+  max-width: 180px;
 }
 
 .settings-page .notification-row-control .inline-select {

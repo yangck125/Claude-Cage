@@ -284,7 +284,7 @@ Cage 界面会按当前软件界面语言自动展示插件的名称与说明（
 
 - 每个语言条目支持 `displayName`（可选，最多 80 字符）和 `description`（必需，最多 600 字符），且不得包含保留词或控制字符。
 - 提交到官方插件市场 [cage-plugins](https://github.com/Lee-xeo/cage-plugins) 时：
-  - `i18n.json` 必须完整覆盖 Cage 支持的全部 15 种界面语言（`zh-CN`、`zh-TW`、`ru`、`ar`、`fa`、`ko`、`es`、`my`、`be`、`ps`、`prs`、`am`、`so`、`ti`、`fr`，与 `internal/uilocale/languages.json` 一致）。
+  - `i18n.json` 必须完整覆盖 Cage 支持的全部 16 种界面语言（`zh-CN`、`en-US`、`zh-TW`、`ru`、`ar`、`fa`、`ko`、`es`、`my`、`be`、`ps`、`prs`、`am`、`so`、`ti`、`fr`，与 `internal/uilocale/languages.json` 一致）。
   - 需在市场仓库根目录的 `authors.json` 中登记插件名与贡献者的 GitHub 用户名；市场客户端对官方维护的插件显示「Cage 官方」，对社区贡献插件直接显示 GitHub 用户名。
 
 ### 工具的命名和说明

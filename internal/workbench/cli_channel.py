@@ -509,7 +509,8 @@ def view(config, session_id, path=None):
             if not queued_title and isinstance(sent.get("text"), str) and sent["text"].strip():
                 queued_title = sent["text"][:40]
     display = state.get("display")
-    if turns and display and state.get("busy") and display.get("text"):
+    active = bool(managed and foreground_active(state, config, session_id))
+    if turns and display and active and display.get("text"):
         text = display["text"]
         if not turns[-1]["text"].endswith(text):
             turns[-1]["text"] = clip_text((turns[-1]["text"] + "\n\n" + text).strip(), REPLY_LIMIT)
@@ -518,7 +519,7 @@ def view(config, session_id, path=None):
             turns[-1]["status"] = "failed"
         elif state.get("stopped"):
             turns[-1]["status"] = "stopped"
-        elif managed and state.get("busy"):
+        elif active:
             turns[-1]["status"] = "running"
         elif not running and turns[-1]["status"] == "queued":
             turns[-1]["status"] = "interrupted"
@@ -538,7 +539,7 @@ def view(config, session_id, path=None):
         notice = "Cage 默认环境的通道配置未能更新，请在电脑更新环境组件。"
     return {"cli_id": session_id, "config": str(config), "connection": "" if external else connection, "external_running": external, "native_ccs_unverified": bool(state.get("native_ccs_unverified")),
             "workspace": workspace or state.get("workspace", ""), "title": title or queued_title or "Claude Code",
-            "updated_at": modified, "turns": turns, "running": running, "paused": status == "paused", "active": bool(managed and (state.get("busy") or state.get("approvals"))), "channel_ready": bool(channel), "can_send": bool(channel and not state.get("resume_task")), "has_history": has_history, "history_truncated": shortened,
+            "updated_at": modified, "turns": turns, "running": running, "paused": status == "paused", "active": active, "channel_ready": bool(channel), "can_send": bool(channel and not state.get("resume_task")), "has_history": has_history, "history_truncated": shortened,
             "connection_notice": "" if channel else notice, "account_failure": state.get("account_failure", ""),
             "resume_pending": bool(state.get("resume_task")), "native_history": native_history}
 
@@ -614,6 +615,43 @@ def read_cache(path):
 
 
 AGENTS_REFRESH = 30
+
+
+def registry_turn_status(config, session_id):
+    # Claude's live registration is the foreground turn. /btw and other side
+    # questions can leave the channel hook busy after the main session is idle.
+    folder = Path(config) / "sessions"
+    if os.name == "nt" or not session_id or not folder.is_dir():
+        return ""
+    found = ""
+    try:
+        paths = list(folder.glob("*.json"))
+    except OSError:
+        return ""
+    for path in paths:
+        try:
+            row = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(row, dict) or row.get("sessionId") != session_id or not live(row.get("pid")):
+            continue
+        status = row.get("status")
+        if status == "busy":
+            return "busy"
+        if status in ("idle", "waiting") and not found:
+            found = status
+    return found
+
+
+def foreground_active(state, config, session_id):
+    if state.get("approvals"):
+        return True
+    status = registry_turn_status(config, session_id or state.get("cli_id"))
+    if status == "busy":
+        return True
+    if status == "idle":
+        return False
+    return bool(state.get("busy"))
 
 
 def running_sessions_cached(config, fresh=False):
@@ -699,7 +737,7 @@ def discover(request):
             sessions.append({"cli_id": session_id, "config": config_name, "connection": "" if external else connection, "external_running": external,
                              "workspace": workspace, "title": title or "Claude Code", "updated_at": info.st_mtime,
                              "running": process["running"] or status != "exited", "paused": status == "paused" or (external and process["paused"]), "claude_desktop": process["claude_desktop"],
-                             "active": bool(status == "running" and (state.get("busy") or state.get("approvals")))})
+                             "active": bool(status == "running" and foreground_active(state, config, session_id))})
             found.add(session_id)
         stale = set(summaries) - current
         for key in stale:
@@ -991,7 +1029,7 @@ def prepare_account_switch(request):
                 raise ValueError("原会话身份或项目已变化，请刷新后重试")
             if terminal_status(state) == "paused":
                 raise ValueError(paused_notice)
-            if state.get("busy") or state.get("approvals") or state.get("pending_send") or state.get("sent"):
+            if foreground_active(state, config, sid) or state.get("pending_send") or state.get("sent"):
                 raise ValueError("原会话仍有任务、待发消息或审批，请结束后再切换账号")
             existing = state.get("account_switch")
             if existing and existing != switch_id:
@@ -1496,7 +1534,7 @@ def serve(connection):
                             if previous != digest:
                                 raise ValueError("同一发送编号已用于另一条消息")
                         else:
-                            if state.get("busy") or state.get("pending_send"):
+                            if foreground_active(state, state.get("config") or "", state.get("cli_id")) or state.get("pending_send"):
                                 raise ValueError("这段会话已有消息正在处理，请等待后重试")
                             state.pop("stopped", None)
                             state["pending_send"] = request_id

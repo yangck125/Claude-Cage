@@ -75,6 +75,8 @@ func Match(preferred []string) string {
 				}
 			}
 			return Default
+		case "en":
+			return "en-US"
 		case "fa":
 			for _, part := range parts[1:] {
 				if part == "af" {

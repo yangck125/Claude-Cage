@@ -78,7 +78,7 @@ test("setup submits an explicit NIC change or reset along with DNS and preserves
   assert.equal(buildSettingsPayload(saved, { egress_interface: "" }).egress_interface, "");
 });
 
-test("dnsEndpointStatusText formats every status and localizes cleanly across all 14 non-zh-CN locales", () => {
+test("dnsEndpointStatusText formats every status and localizes cleanly across all non-zh-CN locales", () => {
   const identity = (source, ...values) => formatMessage(source, ...values);
   assert.equal(dnsEndpointStatusText({ status: "ok", addresses: ["151.101.2.132"] }, identity), "可用 · 151.101.2.132");
   assert.equal(dnsEndpointStatusText({ status: "connection", detail: "tls" }, identity), "TLS 握手失败");

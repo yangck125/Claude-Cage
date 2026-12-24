@@ -28,7 +28,7 @@ test("Cage's desktop language list and first-run translations match the README",
   }
 });
 
-test("all 14 locale catalogs have identical key sets and cover every translated UI and backend text", async () => {
+test("all non-zh-CN locale catalogs have identical key sets and cover every translated UI and backend text", async () => {
   const { tailnetText } = await import("./tailscale-text.mjs");
   const { errorText } = await import("./error-message.mjs");
   const sources = new Set([...Object.values(tailnetText), ...Object.values(errorText), ...backendMessageKeys]);
@@ -61,7 +61,7 @@ test("all 14 locale catalogs have identical key sets and cover every translated 
   assert.deepEqual(parityMismatch, []);
 });
 
-test("all 14 non-zh-CN languages localize Tailscale, proxy intervals, API failures and generated tab names", async () => {
+test("all non-zh-CN languages localize Tailscale, proxy intervals, API failures and generated tab names", async () => {
   const { tailnetText } = await import("./tailscale-text.mjs");
   const { formatMessage } = await import("./message-catalog.mjs");
   const { httpErrorMessage, connectionErrorMessage, nativeFailureMessage } = await import("./error-message.mjs");

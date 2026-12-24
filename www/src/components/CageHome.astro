@@ -19,19 +19,19 @@ const downloads = published.platforms;
 const base = import.meta.env.BASE_URL;
 const repo = 'https://github.com/Lee-xeo/Claude-Cage';
 const guideLabels: Record<CageLocale, string> = {
-  zh: '使用文档', 'zh-TW': '使用文件 · 中文', ru: 'Документация · 中文', ar: 'الدليل · 中文', fa: 'راهنما · 中文',
+  zh: '使用文档', 'en-US': 'Documentation · 中文', 'zh-TW': '使用文件 · 中文', ru: 'Документация · 中文', ar: 'الدليل · 中文', fa: 'راهنما · 中文',
   ko: '사용 문서 · 中文', es: 'Documentación · 中文', my: 'လမ်းညွှန် · 中文', be: 'Дакументацыя · 中文',
   ps: 'لارښود · 中文', prs: 'راهنما · 中文', am: 'መመሪያ · 中文', so: 'Hagaha · 中文', ti: 'መምርሒ · 中文', fr: 'Documentation · 中文',
 };
 const guideLabel = guideLabels[locale];
 const pluginGuideLabels: Record<CageLocale, string> = {
-  zh: '插件与插件市场', 'zh-TW': '外掛與外掛市場', ru: 'Плагины и магазин · 中文', ar: 'الإضافات والسوق · 中文', fa: 'افزونه‌ها و بازار · 中文',
+  zh: '插件与插件市场', 'en-US': 'Plugins and marketplace · 中文', 'zh-TW': '外掛與外掛市場', ru: 'Плагины и магазин · 中文', ar: 'الإضافات والسوق · 中文', fa: 'افزونه‌ها و بازار · 中文',
   ko: '플러그인 및 마켓 · 中文', es: 'Plugins y mercado · 中文', my: 'Plugin စျေးကွက် · 中文', be: 'Плагіны і крама · 中文',
   ps: 'پلګینونه او بازار · 中文', prs: 'افزونه‌ها و بازار · 中文', am: 'ፕለጊኖች እና ገበያ · 中文', so: 'Plugins iyo suuqa · 中文', ti: 'ፕለጊናትን ዕዳጋን · 中文', fr: 'Plugins et marché · 中文',
 };
 const pluginGuideLabel = pluginGuideLabels[locale];
 const marketNavLabels: Record<CageLocale, string> = {
-  zh: '插件市场', 'zh-TW': '外掛市場', ru: 'Плагины', ar: 'الإضافات', fa: 'افزونه‌ها',
+  zh: '插件市场', 'en-US': 'Plugins', 'zh-TW': '外掛市場', ru: 'Плагины', ar: 'الإضافات', fa: 'افزونه‌ها',
   ko: '플러그인', es: 'Plugins', my: 'Plugins', be: 'Плагіны',
   ps: 'پلګینونه', prs: 'افزونه‌ها', am: 'ፕለጊኖች', so: 'Plugins', ti: 'ፕለጊናት', fr: 'Plugins',
 };

@@ -869,7 +869,7 @@ export function AppearanceSettings() {
             >
               <option value="system">{tr("跟随系统")}</option>
               <option value="on">{tr("开启")}</option>
-              <option value="off">{tr("关闭")}</option>
+              <option value="off">{tr("关闭选项")}</option>
             </InlineSelect>
           </SettingRow>
           <div className="appearance-row appearance-import">

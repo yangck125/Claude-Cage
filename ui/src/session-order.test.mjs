@@ -45,7 +45,8 @@ test("Claude activity follows a stable title and ignores spinner frames and repl
     title(mark + " 编译");
     tracker.flush();
   }
-  assert.deepEqual(states.map(state => state.activity), [undefined, "working", undefined]);
+  assert.deepEqual(states.map(state => state.activity), ["idle", "working", "idle"]);
+  assert.equal(claudeActivity({ claudeActive: true }, "idle", { active: true }), "idle");
   assert.equal(report("state=working:app=other"), false);
   assert.equal(report("state=working:id=child:app=claude-code"), false);
   report("state=blocked:app=claude-code");

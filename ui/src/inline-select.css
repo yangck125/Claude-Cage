@@ -10,8 +10,10 @@
   justify-content: space-between;
 }
 .inline-select-trigger > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .inline-select-trigger svg {
   flex: none;
@@ -57,9 +59,12 @@
   gap: 8px;
   padding: 7px 10px;
   border-radius: var(--radius-sm, 7px);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: var(--control-cursor, default);
   transition: background-color var(--duration-fast, 130ms) var(--ease-out, ease), color var(--duration-fast, 130ms) var(--ease-out, ease);
+}
+.inline-select-list [role="option"] > span {
+  white-space: nowrap;
 }
 .inline-select-list.is-inline {
   position: static;

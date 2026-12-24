@@ -50,7 +50,7 @@ export function LanguageSettings({ compact = false, row = false }) {
             <strong>{t("界面语言")}</strong>
           </div>
           <div className="settings-row-control">
-            <InlineSelect aria-label={t("界面语言")} value={language} displayLabel={systemName} onValueChange={choose} aria-busy={saving}>
+            <InlineSelect className="language-select" listClassName="language-select-list" aria-label={t("界面语言")} value={language} displayLabel={systemName} onValueChange={choose} aria-busy={saving}>
               <option value={systemLanguage}>{t("跟随系统")}</option>
               {languages.map(({ id, name }) => <option key={id} value={id} lang={id}>{name}</option>)}
             </InlineSelect>
@@ -66,6 +66,8 @@ export function LanguageSettings({ compact = false, row = false }) {
         <div className="startup-language-control">
           <Globe2 className="startup-language-icon" size={16} aria-hidden="true" />
           <InlineSelect
+            className="language-select"
+            listClassName="language-select-list"
             aria-label={t("界面语言")}
             title={t("界面语言")}
             value={language}
@@ -85,7 +87,7 @@ export function LanguageSettings({ compact = false, row = false }) {
     <>
       <label>
         <span>{t("界面语言")}</span>
-        <InlineSelect inline aria-label={t("界面语言")} value={language} displayLabel={systemName} onValueChange={choose} aria-busy={saving}>
+        <InlineSelect className="language-select" listClassName="language-select-list" inline aria-label={t("界面语言")} value={language} displayLabel={systemName} onValueChange={choose} aria-busy={saving}>
           <option value={systemLanguage}>{t("跟随系统")}</option>
           {languages.map(({ id, name }) => <option key={id} value={id} lang={id}>{name}</option>)}
         </InlineSelect>
