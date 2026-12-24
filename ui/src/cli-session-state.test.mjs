@@ -91,3 +91,19 @@ test("stopping a pending poll aborts its request without publishing or schedulin
   await tick();
   assert.deepEqual(events, [true]);
 });
+
+test("silent polling skips the initial loading indicator", async () => {
+  const loading = [];
+  let requests = 0;
+  const stop = startSessionPolling(async () => { requests++; return { sessions: [] }; }, {
+    onLoading: value => loading.push(value), onResult: () => {}, onError: () => {},
+  }, {
+    initialForeground: false,
+    schedule: () => {},
+    cancel: () => {},
+  });
+  await tick();
+  assert.equal(requests, 1);
+  assert.deepEqual(loading, []);
+  stop();
+});

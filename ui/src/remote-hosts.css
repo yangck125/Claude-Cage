@@ -91,9 +91,9 @@
 .ssh-welcome-actions img {
   width: clamp(76px, 11vh, 96px);
   border-radius: 23%;
-  padding: 8px;
-  background: white;
-  box-shadow: 0 1px 3px #0002, 0 6px 14px #0001;
+  display: block;
+  margin-inline: auto;
+  box-shadow: 0 4px 14px #0001;
 }
 .ssh-welcome-actions h1 { font-size: var(--launch-title); font-weight: 600; letter-spacing: -.025em; margin: 14px 0 var(--launch-gap); color: var(--strong); }
 .ssh-welcome-actions .launch-actions { --launch-height: 44px; }

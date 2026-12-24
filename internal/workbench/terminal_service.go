@@ -962,9 +962,9 @@ func managedClaudeTerminalScript(workspace, command, accountID, subject string, 
 		env += `account_data="$HOME/.local/share/workbench"; if [ ! -e "$account_data" ] && [ ! -L "$account_data" ] && [ -d "$HOME/.local/share/cage" ]; then account_data="$HOME/.local/share/cage"; fi; export CLAUDE_CONFIG_DIR="$account_data/claude-accounts/$ACCOUNT_PROFILE_ID/config"; unset account_data; `
 	}
 	env += `export PATH="/usr/local/libexec/claude-wrapper:$PATH"; `
-	body := env + `eval "$TERMINAL_COMMAND"; unset TERMINAL_COMMAND; exec bash -i`
+	body := env + `eval "$TERMINAL_COMMAND"; unset TERMINAL_COMMAND; exec zsh`
 	return terminalEnvironment(workspace, terminalID) + "TERMINAL_COMMAND=" +
-		shellescape.Quote(command) + " bash -lic " + shellescape.Quote(body)
+		shellescape.Quote(command) + " zsh -lic " + shellescape.Quote(body)
 }
 
 func terminalEnvironment(workspace, terminalID string) string {
@@ -981,7 +981,7 @@ func terminalEnvironment(workspace, terminalID string) string {
 func terminalScript(workspace, kind, command, terminalID string) string {
 	prefix := terminalEnvironment(workspace, terminalID)
 	if kind != "claude" {
-		return prefix + "bash -l"
+		return prefix + "zsh -l"
 	}
-	return prefix + "TERMINAL_COMMAND=" + shellescape.Quote(command) + " bash -lic " + shellescape.Quote("eval \"$TERMINAL_COMMAND\"; unset TERMINAL_COMMAND; exec bash -il")
+	return prefix + "TERMINAL_COMMAND=" + shellescape.Quote(command) + " zsh -lic " + shellescape.Quote("eval \"$TERMINAL_COMMAND\"; unset TERMINAL_COMMAND; exec zsh -l")
 }

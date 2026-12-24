@@ -1,5 +1,8 @@
 import { useEffect } from "react";
+import { tabHintPosition } from "./tab-hint-position.mjs";
 import "./icon-hints.css";
+
+const TAB_HINT_DELAY_MS = 450;
 
 // One delegated hint covers both workbench surfaces, including controls rendered later.
 export function IconHints() {
@@ -13,6 +16,7 @@ export function IconHints() {
     let savedTitle = null;
     let temporaryLabel = false;
     let hovering = null;
+    let pointer = null;
     let focused = null;
     let hoverTimer;
     let touchTimer;
@@ -23,7 +27,7 @@ export function IconHints() {
 
     function candidate(node) {
       const element = node instanceof Element ? node.closest('button, a[href], [role="button"], [role="img"][aria-label], svg[aria-label]') : null;
-      if (!element || element.closest(".icon-hint")) return null;
+      if (!element || element.closest(".icon-hint") || element.hasAttribute("data-no-hint")) return null;
       if (element.hasAttribute("data-tab-hint")) return element;
       const isImage = element.matches('[role="img"], svg');
       if (isImage && element.closest('button, a[href], [role="button"]')) return null;
@@ -48,15 +52,12 @@ export function IconHints() {
       hint.hidden = true;
       hint.textContent = "";
     }
-    function show(element) {
+    function show(element, point = null) {
       if (!element?.isConnected || element.matches('[aria-haspopup="menu"][aria-expanded="true"]')) { hide(); return; }
       if (current === element) return;
       hide();
       const tabTitle = element.dataset.tabHint;
-      if (tabTitle) {
-        const label = element.querySelector(":scope > span");
-        if (!label || label.scrollWidth <= label.clientWidth || element.closest(".is-dragging")) return;
-      }
+      if (tabTitle && element.closest(".is-dragging")) return;
       current = element;
       savedTitle = element.getAttribute("title");
       hint.classList.toggle("tab-hint", Boolean(tabTitle));
@@ -65,15 +66,15 @@ export function IconHints() {
         if (!element.hasAttribute("aria-label")) { element.setAttribute("aria-label", savedTitle); temporaryLabel = true; }
         element.removeAttribute("title");
       }
-      labelObserver.observe(element, { attributeFilter: ["title", "aria-label"] });
+      labelObserver.observe(element, { attributeFilter: ["title", "aria-label", "data-tab-hint"] });
       (element.closest("dialog[open]") || document.body).append(hint);
       hint.hidden = false;
       const box = element.getBoundingClientRect();
       const tip = hint.getBoundingClientRect();
-      if (tabTitle && element.closest(".sidebar-tab") && box.right + 12 + tip.width <= window.innerWidth - 8) {
-        hint.style.left = (box.right + 12) + "px";
-        const centered = box.top + (box.height - tip.height) / 2;
-        hint.style.top = Math.max(8, Math.min(window.innerHeight - tip.height - 8, centered)) + "px";
+      if (tabTitle) {
+        const pos = tabHintPosition(point, tip, { width: window.innerWidth, height: window.innerHeight }, box);
+        hint.style.left = `${pos.left}px`;
+        hint.style.top = `${pos.top}px`;
         return;
       }
       const left = Math.max(8, Math.min(window.innerWidth - tip.width - 8, box.left + (box.width - tip.width) / 2));
@@ -81,20 +82,29 @@ export function IconHints() {
       hint.style.left = `${left}px`;
       hint.style.top = `${top}px`;
     }
+    function scheduleTabHint(element, x, y) {
+      clearTimeout(hoverTimer);
+      pointer = { x, y };
+      hoverTimer = setTimeout(() => {
+        if (hovering === element) show(element, pointer);
+      }, TAB_HINT_DELAY_MS);
+    }
     function over(event) {
       if (event.pointerType === "touch") return;
       const element = candidate(event.target);
       if (element === hovering) return;
       hovering = element;
+      pointer = null;
       if (element?.dataset.tabHint) {
         hide();
-        if (!event.buttons) hoverTimer = setTimeout(() => show(element), 400);
+        if (!event.buttons) scheduleTabHint(element, event.clientX, event.clientY);
       } else if (element) show(element);
       else hide();
     }
     function out(event) {
       if (event.pointerType === "touch" || !hovering || hovering.contains(event.relatedTarget)) return;
       hovering = null;
+      pointer = null;
       if (focused) show(focused); else hide();
     }
     // Script and pointer focus (a dialog focusing its close button) must not pop a hint.
@@ -106,7 +116,7 @@ export function IconHints() {
       focused = element && keyboardFocus(element) ? element : null;
       if (focused) show(focused);
     }
-    function blur(event) { if (focused === event.target) { focused = null; if (hovering) show(hovering); else hide(); } }
+    function blur(event) { if (focused === event.target) { focused = null; if (hovering) show(hovering, pointer); else hide(); } }
     function down(event) {
       if (hovering?.dataset.tabHint || current?.dataset.tabHint) dismiss();
       if (event.pointerType !== "touch") return;
@@ -117,7 +127,14 @@ export function IconHints() {
       if (element) touchTimer = setTimeout(() => { longPressed = element; show(element); }, 500);
     }
     function up() { clearTimeout(touchTimer); }
-    function move(event) { if (event.pointerType === "touch") clearTimeout(touchTimer); }
+    function move(event) {
+      if (event.pointerType === "touch") { clearTimeout(touchTimer); return; }
+      if (!hovering?.dataset.tabHint) return;
+      if (event.buttons) { clearTimeout(hoverTimer); return; }
+      // Track the resting cursor position before the hint opens so it appears
+      // right where the pointer stopped, not where it crossed the item border.
+      if (current !== hovering) scheduleTabHint(hovering, event.clientX, event.clientY);
+    }
     function click(event) {
       const wasLongPress = longPressed?.contains(event.target);
       if (wasLongPress) { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -126,7 +143,7 @@ export function IconHints() {
     }
     function contextMenu(event) { if (longPressed?.contains(event.target)) event.preventDefault(); }
     function key(event) { if (event.key === "Escape") dismiss(); }
-    function dismiss() { clearTimeout(touchTimer); hovering = null; focused = null; hide(); }
+    function dismiss() { clearTimeout(touchTimer); hovering = null; pointer = null; focused = null; hide(); }
     function visibility() { if (document.hidden) dismiss(); }
     // Removing a React subtree need not dispatch pointerout or focusout.
     const observer = new MutationObserver(() => { if (current && !current.isConnected) dismiss(); });

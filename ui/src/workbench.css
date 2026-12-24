@@ -339,7 +339,7 @@
 }
 .strip-sheet::before { right: 100%; --corner: left; }
 .strip-sheet::after { left: 100%; --corner: right; }
-.strip-item:not(:hover, :has([aria-selected="true"])) > button :is(svg, img) { opacity: .65; }
+.strip-item:not(:hover, :has([aria-selected="true"])) > button > :is(svg, img) { opacity: .65; }
 .strip-item > button[role="tab"] {
   cursor: grab;
   touch-action: none;
@@ -357,7 +357,7 @@
 .strip-item > button[role="tab"]:hover:enabled { background: transparent; color: inherit; }
 .strip-item > button :is(svg, img) { flex: none; }
 .strip-item[data-dragging] > button[role="tab"] { cursor: grabbing; }
-.strip-item span, .ssh-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-item span:not(.claude-status), .ssh-navigation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip-item[data-ended] span { text-decoration: line-through; color: var(--muted); }
 .strip-item .strip-close {
   position: absolute;
@@ -503,24 +503,53 @@
   color: var(--sidebar-ink);
   box-shadow: none;
 }
-.sidebar-tab .claude-status {
-  position: absolute;
-  inset-inline-end: 8px;
+.workbench-shell .sidebar-tab > :is(button[role="tab"], .sidebar-session) > span:not(.claude-activity) {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sidebar-tab .claude-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-inline-start: auto;
+  overflow: visible;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease-out);
+}
+.sidebar-tab .claude-age {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--sidebar-ink) 48%, var(--frame));
+}
+.workbench-shell .sidebar-tab:is(:hover, :focus-within, :has(.sidebar-more[aria-expanded="true"])) .claude-activity {
+  opacity: 0;
+}
+.claude-status {
   display: grid;
   place-items: center;
+  flex: none;
   width: 14px;
   height: 14px;
+  overflow: visible;
   pointer-events: none;
   --working-color: #9a6700;
   --done-color: #2f6fe4;
   --blocked-color: #c93c2c;
 }
-:root[data-theme="dark"] .sidebar-tab .claude-status {
+:root[data-theme="dark"] .claude-status {
   --working-color: #e5c07b;
   --done-color: #76a8ff;
   --blocked-color: #f0705f;
 }
-.workbench-shell .sidebar-tab .claude-status[data-status="working"] svg { color: var(--working-color); }
+.workbench-shell :is(.sidebar-tab, .strip-item) .claude-status[data-status="working"] svg { color: var(--working-color); }
 @media (prefers-reduced-motion: no-preference) {
   .claude-status svg { animation: claude-spin 900ms linear infinite; }
 }
@@ -553,6 +582,7 @@
 .workbench-shell .sidebar-tab .sidebar-more { background: transparent; color: var(--quiet); }
 .workbench-shell .sidebar-tab .sidebar-more:hover { background: var(--wash); }
 .workbench-shell .sidebar-tab > button:first-child { padding-inline-end: 27px; }
+.workbench-shell .sidebar-tab:has(.claude-activity) > button:first-child { padding-inline-end: 8px; }
 .workbench-shell .sidebar-tab > button[role="tab"] {
   transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
 }
@@ -608,6 +638,10 @@
 .workbench-shell[data-narrow-sidebar] .project-disclosure,
 .workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-link { padding-inline: 4px; gap: 5px; }
 .workbench-shell[data-narrow-sidebar] .sidebar-tab > button[role="tab"] { padding-inline: 5px 23px; gap: 5px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-tab:has(.claude-activity) > button[role="tab"] { padding-inline: 5px 6px; gap: 5px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-tab .claude-activity { gap: 4px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-tab .claude-age { font-size: 11px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-tab:has(.claude-activity) > button > :is(.claude-tab-profile, .session-worktree-label) { display: none; }
 .workbench-shell[data-narrow-sidebar] .sidebar-navigation { grid-template-columns: minmax(0, 1fr); }
 
 /* Portal menus float over the sidebar and keep the terminal's grid size stable. */

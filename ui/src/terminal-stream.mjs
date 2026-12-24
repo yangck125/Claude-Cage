@@ -26,6 +26,21 @@ function restoreAlternateScreen(frame, chunk) {
   return output;
 }
 
+// Detect a truncated history tail that ends inside an active full-screen TUI
+// even when its startup mode flags (?1049h, ?1000h, ?25l) rolled off the front.
+export function updateTruncatedInteractive(previous, text) {
+  if (!text) return previous;
+  let lastAlt = null;
+  const altPattern = /(?:\x1b\[|\x9b)\?(?:\d+;)*(47|1047|1049)(?:;\d+)*([hl])/g;
+  for (let match; (match = altPattern.exec(text)); ) {
+    lastAlt = { index: match.index + match[0].length, action: match[2] };
+  }
+  if (lastAlt?.action === "h") return true;
+  const tail = lastAlt ? text.slice(lastAlt.index) : text;
+  if (/(?:\x1b\[|\x9b)\d+;\d+[Hf]/.test(tail)) return true;
+  return lastAlt?.action === "l" ? false : previous;
+}
+
 // Each visible pane owns one output stream. Keep its xterm on hide, but only
 // park the position already submitted to the parser; queued network frames
 // can safely be fetched again. At most one small write finishes after hiding.
@@ -49,7 +64,8 @@ export function openTerminalStream({
     drain = 0;
   let historyMayContinue = false,
     liveC1Lead = false;
-  let truncated = false;
+  let truncated = false,
+    truncatedInteractive = false;
   let restoreSize = null;
   let retry = null,
     retryDelay = 1000,
@@ -82,8 +98,9 @@ export function openTerminalStream({
     link.ready = true;
     if (cursor?.lease && open())
       link.ws.send(JSON.stringify({ type: "caught-up" }));
-    ready(truncated);
+    ready(truncated, truncatedInteractive);
     truncated = false;
+    truncatedInteractive = false;
   };
   const pump = () => {
     if (!visible || writing || !link) return;
@@ -224,6 +241,7 @@ export function openTerminalStream({
           // leaves a fresh screen without the application's initial paint.
           if (!cursor || state.reset || state.gap) {
             truncated = state.start > 0;
+            truncatedInteractive = false;
             current.truncatedStart = truncated;
           }
           if (state.reset || (seen && !cursor))
@@ -263,6 +281,12 @@ export function openTerminalStream({
         }
         const truncatedStart = historical && current.truncatedStart;
         current.truncatedStart = false;
+        if (historical && truncated) {
+          truncatedInteractive = updateTruncatedInteractive(
+            truncatedInteractive,
+            new TextDecoder().decode(bytes),
+          );
+        }
         backlog.push({ data: bytes, at: 0, history: historical, truncatedStart });
       }
       pump();
@@ -303,7 +327,7 @@ export function openTerminalStream({
       // An unchanged size won't signal the PTY. Give the program time to
       // observe the narrower width before restoring the actual grid.
       sendSize(cols - 1);
-      const timer = setTimeout(() => restoreSize(), 150);
+      const timer = setTimeout(() => restoreSize(), 250);
       restoreSize = (superseded = false) => {
         clearTimeout(timer);
         restoreSize = null;

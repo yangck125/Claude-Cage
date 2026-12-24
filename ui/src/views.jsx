@@ -361,6 +361,8 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
   }, [session.paused]);
   const sessionClosed = useRef(false);
   sessionClosed.current = Boolean(session.closed);
+  const claudeRunningRef = useRef(false);
+  claudeRunningRef.current = Boolean(session.claude_running);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const focusedRef = useRef(focused);
@@ -421,7 +423,11 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
     const disposeScroll = isMac ? enableMacScroll(terminal) : undefined;
-    const claude = trackClaude(terminal, state => onClaudeState?.(session.id, state), initialClaudeTitle);
+    let claudeActive = Boolean(initialClaudeTitle || claudeRunningRef.current);
+    const claude = trackClaude(terminal, state => {
+      claudeActive = Boolean(state.title || state.activity);
+      onClaudeState?.(session.id, state);
+    }, initialClaudeTitle);
     instance.current = terminal;
     let startupPending = Boolean(session.cli_session_id && !session.closed);
     let startupVisible = !startupPending;
@@ -448,6 +454,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
     };
     const startupRender = terminal.onRender(painted);
     let lastSize = null;
+    let pendingRepaint = false;
     const resize = (repaint = false) => {
       if (!box.current?.clientWidth || !box.current.clientHeight) return;
       try {
@@ -466,9 +473,11 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
           return;
         }
         if (ws.readyState !== WebSocket.OPEN) return;
+        const forceRepaint = repaint || (pendingRepaint && !sessionClosed.current && !outputEnded && !paused.current);
+        pendingRepaint = false;
         const { cols, rows } = terminal;
-        if (!repaint && lastSize?.cols === cols && lastSize.rows === rows) return;
-        ws.resize(cols, rows, repaint);
+        if (!forceRepaint && lastSize?.cols === cols && lastSize.rows === rows) return;
+        ws.resize(cols, rows, forceRepaint);
         lastSize = { cols, rows };
       } catch {}
     };
@@ -546,17 +555,30 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
         }
         if (!parked && !active) reveal();
       },
-      ready(truncated) {
+      ready(truncated, truncatedInteractive = false) {
         if (disposed) return;
         claude.flush();
         // The initial socket-open notification precedes any replay data.
         if (truncated !== undefined) onReplayed(session.id);
         setScreenReady(true);
-        if (!visibleRef.current) return;
-        // Claude can keep a static prompt while emitting only cursor moves
-        // and changed cells. A tail replay alone cannot rebuild that screen.
-        const repaint = truncated && terminal.modes.mouseTrackingMode !== "none" &&
+        // Claude can keep a static prompt (horizontal rules, mode labels) while
+        // emitting only cursor moves and changed cells; startup mode flags like
+        // ?1000h/?1049h can also roll off the front of a truncated tail.
+        const interactive = terminal.modes.mouseTrackingMode !== "none" ||
+          terminal.buffer.active.type === "alternate" ||
+          terminal.modes.applicationCursorKeysMode ||
+          Boolean(terminal._core?.coreService?.isCursorHidden) ||
+          claudeActive ||
+          claudeRunningRef.current ||
+          truncatedInteractive;
+        const needsRepaint = Boolean(truncated) && interactive &&
           !sessionClosed.current && !outputEnded && !paused.current;
+        if (!visibleRef.current) {
+          if (needsRepaint) pendingRepaint = true;
+          return;
+        }
+        const repaint = needsRepaint || pendingRepaint;
+        pendingRepaint = false;
         resize(repaint);
       },
     });
@@ -771,7 +793,10 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       terminal.dispose();
       instance.current = null;
     };
-  }, [session.id, session.cli_session_id]);
+  // The backend can replace a login PTY with the real Claude PTY while
+  // retaining the tab ID. Recreate xterm for that new PTY generation so the
+  // previous buffer can never be displayed as the new session's history.
+  }, [session.id, session.generation, session.cli_session_id]);
   // During a sidebar drag the pane clips the existing grid. Re-observing
   // delivers its final size once, including for each visible split pane.
   useEffect(() => {

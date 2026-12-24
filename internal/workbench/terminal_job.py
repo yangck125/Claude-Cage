@@ -7,6 +7,7 @@ from pathlib import Path
 import runpy
 import select
 import shlex
+import shutil
 import signal
 import socket
 import sys
@@ -222,12 +223,42 @@ def fallback_shell(channel, request, status):
     # Keep the private account binding local to the command the user invokes.
     # A manually restarted CLI reads its account history without attaching the
     # previous channel. Reopening from the sidebar creates the mobile connection.
-    rc = 'if [ -r ~/.bashrc ]; then . ~/.bashrc; fi\n'
+    extra = ""
     if len(prefix) == 5 and Path(prefix[2]).name == "claude-account" and prefix[3] == "run":
-        rc += 'unalias claude 2>/dev/null\nclaude() { command ' + shlex.join(prefix) + ' "$@"; }\n'
+        extra += 'unalias claude 2>/dev/null\nclaude() { command ' + shlex.join(prefix) + ' "$@"; }\n'
     elif request.get("config"):
-        rc += "export CLAUDE_CONFIG_DIR=" + shlex.quote(runtime["path"](request["config"])) + "\n"
-    rc += "(exit " + str(status) + ")\n"
+        extra += "export CLAUDE_CONFIG_DIR=" + shlex.quote(runtime["path"](request["config"])) + "\n"
+    zsh = shutil.which("zsh", path=clean.get("PATH"))
+    if zsh:
+        zdotdir = tempfile.mkdtemp(prefix="workbench-zdot-")
+        orig = clean.get("ZDOTDIR")
+        user_dir = orig if orig else clean.get("HOME", "")
+        zshenv_path = os.path.join(user_dir, ".zshenv") if user_dir else ""
+        zshrc_path = os.path.join(user_dir, ".zshrc") if user_dir else ""
+        if zshenv_path:
+            Path(zdotdir, ".zshenv").write_text(
+                f"if [ -r {shlex.quote(zshenv_path)} ]; then . {shlex.quote(zshenv_path)}; fi\n",
+                encoding="utf-8",
+            )
+        restore = f"export ZDOTDIR={shlex.quote(orig)}\n" if orig else "unset ZDOTDIR\n"
+        reset_hist = (
+            f'if [ "${{HISTFILE:-}}" = {shlex.quote(os.path.join(zdotdir, ".zsh_history"))} ]; then '
+            + (f"HISTFILE={shlex.quote(os.path.join(user_dir, '.zsh_history'))}" if user_dir else "unset HISTFILE")
+            + "; fi\n"
+        )
+        load_rc = f"if [ -r {shlex.quote(zshrc_path)} ]; then . {shlex.quote(zshrc_path)}; fi\n" if zshrc_path else ""
+        Path(zdotdir, ".zshrc").write_text(
+            restore
+            + reset_hist
+            + f"rm -rf {shlex.quote(zdotdir)} 2>/dev/null || true\n"
+            + load_rc
+            + extra
+            + f"(exit {int(status)})\n",
+            encoding="utf-8",
+        )
+        clean["ZDOTDIR"] = zdotdir
+        os.execve(zsh, ["zsh", "-i"], clean)
+    rc = 'if [ -r ~/.bashrc ]; then . ~/.bashrc; fi\n' + extra + "(exit " + str(status) + ")\n"
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stream:
         stream.write("exec " + str(stream.fileno()) + "<&-\n" + rc)
         stream.seek(0)

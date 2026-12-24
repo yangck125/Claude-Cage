@@ -205,3 +205,52 @@ if [ "${WORKBENCH_TERMINAL:-}" = 1 ]; then
 fi
 PROMPT
 fi
+
+if ! command -v zsh >/dev/null || [ ! -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]; then
+  cage_apt_get update >/dev/null 2>&1 && cage_apt_get install -y --no-install-recommends zsh zsh-autosuggestions >/dev/null 2>&1 || true
+fi
+
+if [ ! -e /home/cage/.zshrc ]; then
+  touch /home/cage/.zshrc
+fi
+if ! grep -q 'WORKBENCH_ZSH_COMPLETION' /home/cage/.zshrc; then
+  sudo tee -a /home/cage/.zshrc >/dev/null <<'ZSH_COMPLETION'
+# WORKBENCH_ZSH_COMPLETION
+if [ -n "${ACCOUNT_PROFILE_ID:-}" ] && [ -d /usr/local/libexec/claude-wrapper ]; then
+  PATH="/usr/local/libexec/claude-wrapper:$PATH"
+fi
+if [ "${WORKBENCH_TERMINAL:-}" = 1 ]; then
+  PS1='%F{green}%n%f:%F{blue}%1~%f%# '
+fi
+if [ -z "${LS_COLORS:-}" ] && command -v dircolors >/dev/null 2>&1; then
+  eval "$(dircolors -b)"
+fi
+setopt AUTO_MENU COMPLETE_IN_WORD ALWAYS_TO_END
+autoload -Uz compinit
+_wb_compdump="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump"
+mkdir -p "${_wb_compdump:h}" 2>/dev/null || true
+compinit -u -d "$_wb_compdump"
+unset _wb_compdump
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}' 'r:|[._-]=* r:|=*'
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
+zstyle ':completion:*' special-dirs true
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
+bindkey '^[[3~' delete-char
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+bindkey '^[OH' beginning-of-line
+bindkey '^[OF' end-of-line
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+if [ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ]; then
+  source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+fi
+ZSH_COMPLETION
+fi

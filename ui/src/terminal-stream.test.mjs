@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import xterm from "@xterm/xterm";
-import { openTerminalStream } from "./terminal-stream.mjs";
+import { openTerminalStream, updateTruncatedInteractive } from "./terminal-stream.mjs";
 
 function fixture(t, pendingControl = () => false) {
   const sockets = [],
@@ -400,4 +400,49 @@ test("exceeding the 10 MB backlog cap parks the stalled socket and reconnects au
   assert.equal(f.written.at(-1).bytes.toString(), "recovered");
   assert.equal(f.view.readyState, WebSocket.OPEN);
   f.view.close();
+});
+
+test("updateTruncatedInteractive detects active TUI tails even when startup modes rolled off", () => {
+  assert.equal(updateTruncatedInteractive(false, "npm test\r\nPASS\r\n$ "), false);
+  assert.equal(updateTruncatedInteractive(false, "\x1b[18;3Hthinking..."), true);
+  assert.equal(updateTruncatedInteractive(true, "more streamed text"), true);
+  assert.equal(updateTruncatedInteractive(true, "\x1b[?1049lResume this session\r\n$ "), false);
+  assert.equal(updateTruncatedInteractive(false, "$ claude\r\n\x1b[?1049h"), true);
+  assert.equal(updateTruncatedInteractive(false, "\x1b[?1049l$ vim\r\n\x1b[2;1H~"), true);
+});
+
+test("openTerminalStream reports truncated interactive TUI tails to ready", (t) => {
+  const readyCalls = [];
+  const sockets = [];
+  const pending = [];
+  class Socket {
+    static OPEN = 1;
+    static CLOSED = 3;
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); }
+    open() { this.readyState = 1; this.onopen?.(); }
+    close() { this.readyState = 3; this.onclose?.(); }
+    send(value) { this.sent.push(JSON.parse(value)); }
+    message(data) { this.onmessage?.({ data: Buffer.isBuffer(data) ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : JSON.stringify(data) }); }
+  }
+  const previous = globalThis.WebSocket;
+  globalThis.WebSocket = Socket;
+  t.after(() => { globalThis.WebSocket = previous; });
+  const view = openTerminalStream({
+    url: () => "ws://127.0.0.1/api/terminals/t/stream",
+    write: (_bytes, _history, done) => pending.push(done),
+    pendingControl: () => false,
+    restore: (_mode, done) => pending.push(done),
+    control: () => {},
+    connection: () => {},
+    ready: (truncated, interactive) => readyCalls.push([truncated, interactive]),
+    ended: () => false,
+  });
+  view.setVisible(true);
+  sockets[0].open();
+  const payload = Buffer.from("\x1b[24;1Hpartial update");
+  sockets[0].message({ type: "replay", start: 512000, end: 512000 + payload.length, generation: "g", lease: "l" });
+  sockets[0].message(payload);
+  while (pending.length) pending.shift()();
+  assert.deepEqual(readyCalls.at(-1), [true, true]);
+  view.close();
 });

@@ -53,7 +53,7 @@ import { PluginDesktopApp, desktopAppPath } from "./plugin-desktop-app";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { TerminalStrip } from "./terminal-strip";
 import { claudeActivity, shellDisplay, visibleSession } from "./shell-sessions.mjs";
-import { useShellLinks, useShellTitles } from "./use-shell-links";
+import { useClaudeActivityAges, useExitingClaudeShells, useShellLinks, useShellTitles } from "./use-shell-links";
 import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
 import { SessionAccount } from "./session-account";
@@ -1110,8 +1110,16 @@ function App() {
     sessionsChanged();
     refreshStatus.current?.();
   };
-  const archiveSession = (session, anchor) =>
-    confirm({title:"归档这段会话？", body:"归档会关闭关联终端。历史将保留，可从设置中的已归档会话恢复。", confirm:"归档会话", pendingLabel:"正在归档…", anchor,
+  const archiveSession = (session, anchor, { working = false } = {}) =>
+    confirm({
+      title: "归档这段会话？",
+      body: working
+        ? "Agent 正在运行，归档会中断当前执行并关闭关联终端。历史将保留，可从设置中的已归档会话恢复。"
+        : "归档会关闭关联终端。历史将保留，可从设置中的已归档会话恢复。",
+      confirm: "归档会话",
+      pendingLabel: "正在归档…",
+      danger: working,
+      anchor,
       submit: () => performArchive(session.id),
     });
   const pinSession = async session => {
@@ -1170,20 +1178,25 @@ function App() {
       const closing = closingTerminals.current;
       if (closing.has(tab.id)) return;
       const last = isLastProjectTerminal(tab, tabs, groups, closing);
+      const liveTab = displayTabs.find(item => item.id === tab.id) || tab;
+      const working = !liveTab.closed && (liveTab.claudeStatus === "working" || claudeStates[liveTab.sessionId]?.activity === "working");
+      const shouldConfirm = last || working;
       closing.add(tab.id);
       try {
         // Ended terminals only hold output. Closing them keeps the conversation.
         if (tab.cli_session_id && !tab.closed) {
-          if (last) {
-            if (!(await archiveSession({id:tab.cli_session_id}, anchor))) return;
+          if (shouldConfirm) {
+            if (!(await archiveSession({ id: tab.cli_session_id }, anchor, { working }))) return;
           } else {
             await performArchive(tab.cli_session_id);
           }
         } else {
-          if (last && !(await confirm({
+          if (shouldConfirm && !tab.closed && !(await confirm({
             title: tr("关闭 {0}？", tabName(tab, labels, undefined, tr)),
             icon: <Terminal size={27} strokeWidth={2.1} />,
-            body: "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
+            body: working
+              ? "Agent 正在运行，关闭将中断当前执行。网页和其他终端不受影响。"
+              : "该终端中的交互命令可能被中断。网页和其他终端不受影响。",
             confirm: "关闭终端",
             danger: true,
           }))) return;
@@ -2101,7 +2114,7 @@ function App() {
   const activity = new Map();
   const watchingTerminal = useWindowFocus() && !desktopOpen && !showHome && !settingsOpen && !managementPage;
   const sessionsByID = new Map(cliSessions.sessions.map(session => [session.id, session]));
-  const displayTabs = orderedTabs(tabs, metadata).map(tab => {
+  const rawDisplayTabs = orderedTabs(tabs, metadata).map(tab => {
     if (tab.kind !== "terminal") return tab;
     const session = sessionsByID.get(tab.cli_session_id) || linkedShells.get(tab.id);
     const shell = shellDisplay(tab, claudeTitles[tab.sessionId], session);
@@ -2115,6 +2128,12 @@ function App() {
       claudeAccountNumber: claudeNumbers.get(tab.claude_account_id) };
   });
   useLayoutEffect(() => { previousActivity.current = activity; }, [activity]);
+  const activityAges = useClaudeActivityAges(rawDisplayTabs, terminalTabsScope, windowVisible, sessionsByID, linkedShells);
+  const displayTabs = rawDisplayTabs.map(tab => {
+    const claudeStatusAge = activityAges.get(tab.id);
+    return claudeStatusAge ? { ...tab, claudeStatusAge } : tab;
+  });
+  const exitingShells = useExitingClaudeShells(displayTabs, cliSessions.sessions, shellLinks, currentClient.connection_id, cliSessions.sync);
   const labels = shellTabLabels(displayTabs, metadata);
   const browserTabs = displayTabs.filter((tab) => tab.kind !== "terminal");
   // Switching terminal tabs should only change visibility and keyboard focus.
@@ -2565,6 +2584,7 @@ function App() {
             projectAppearances={savedProjectAppearance[tabLayoutKey] || {}}
             tabs={displayTabs}
             shellLinks={shellLinks}
+            exitingShells={exitingShells}
             sessions={cliSessions.sessions.filter(session => visibleSession(session) && !checkingShells.has(session.id)).map(session => ({ ...session,
               claudeAccountNumber: claudeNumbers.get(session.account_id) }))}
             sessionError={cliSessions.error}
@@ -2822,6 +2842,7 @@ function App() {
                       {visible ? terminalHeader(tab, positions?.keys().next().value) : warm && <div className="content-heading" />}
                       <div className="pane-body">
                         <TerminalView
+                          key={`${tab.id}:${tab.generation || 0}`}
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
                           trackActivity={warm}
                           initialClaudeTitle={claudeTitles[tab.sessionId]}

@@ -29,7 +29,7 @@ export function retainArchivedSelection(selected, sessions) {
 // The first load (including a user-triggered refresh) shows feedback; routine
 // polling is silent. Schedule after completion so requests never overlap.
 export function startSessionPolling(request, { onResult, onError, onLoading }, {
-  interval = 5000, schedule = setTimeout, cancel = clearTimeout,
+  interval = 5000, schedule = setTimeout, cancel = clearTimeout, initialForeground = true,
 } = {}) {
   const controller = new AbortController();
   const { signal } = controller;
@@ -47,6 +47,6 @@ export function startSessionPolling(request, { onResult, onError, onLoading }, {
     }
     if (!signal.aborted) timer = schedule(() => void load(), interval);
   };
-  void load(true);
+  void load(initialForeground);
   return () => { controller.abort(); cancel(timer); };
 }

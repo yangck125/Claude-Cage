@@ -5,6 +5,7 @@ import { useTranslation } from "./interface-language.mjs";
 import { shortcut } from "./platform.mjs";
 import claudeLogo from "./claude-logo.svg";
 import { showClaudeIcon } from "./shell-sessions.mjs";
+import { ClaudeStatusMark, claudeStatusLabel } from "./claude-status";
 import { useReorderLanding } from "./reorder-motion.mjs";
 
 function withinStrip(bounds, y) {
@@ -167,10 +168,13 @@ export function TerminalStrip({ tabs, active, saved, busy, opening = 0, sidebarB
         const selected = active === tab.id;
         const name = tabName(tab, saved, undefined, tr);
         const archive = tab.cli_session_id && !tab.closed;
+        const status = !tab.closed && !tab.sessionPaused && tab.claudeStatus !== "idle" ? tab.claudeStatus : undefined;
+        const statusLabel = claudeStatusLabel(status, tr);
         return <div key={tab.id} className="strip-item" data-ended={tab.closed || undefined}
           data-id={tab.id} data-dragging={drag === tab.id || undefined}>
           {selected && <div className="strip-sheet" aria-hidden="true" />}
           <button role="tab" aria-selected={selected} tabIndex={selected ? 0 : -1}
+            aria-description={statusLabel}
             onPointerDown={event => startDrag(event, tab.id)} onPointerMove={moveDrag}
             onPointerUp={event => finishDrag(event, true)} onPointerCancel={event => finishDrag(event, false)}
             onLostPointerCapture={event => finishDrag(event, false)}
@@ -182,9 +186,10 @@ export function TerminalStrip({ tabs, active, saved, busy, opening = 0, sidebarB
               ? <img width="14" height="14" src={claudeLogo} alt="Claude Code" draggable={false} />
               : <SquareTerminal size={14} />}
             <span>{name}</span>
+            <ClaudeStatusMark status={status} hidden />
           </button>
           <button className="icon-button strip-close" disabled={busy} tabIndex={selected ? 0 : -1}
-            aria-label={archive ? tr("归档") : tr("关闭 {0}", name)} onClick={event => onClose(tab, event.currentTarget)}>
+            aria-label="Close tab" onClick={event => onClose(tab, event.currentTarget)}>
             {archive ? <Archive size={12} /> : <X size={12} />}
           </button>
         </div>;

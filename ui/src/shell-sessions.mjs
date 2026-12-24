@@ -61,6 +61,57 @@ export function claudeActivity(tab, signal, session, previous, watching) {
   return "idle";
 }
 
+export function parseTimestampMs(value) {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value < 1e12 ? value * 1000 : value;
+  }
+  if (typeof value === "string" && value) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return null;
+}
+
+// Match Herdr's compact relative duration format beside the agent status mark.
+export function claudeActivityAge(ms) {
+  if (!Number.isFinite(ms)) return "";
+  const minutes = Math.floor(Math.max(0, ms) / 60000);
+  if (minutes < 1) return "<1m";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+// Stamp terminals whose agent state changed. Done and idle share one bucket:
+// viewing a finished agent turns done into idle, which is not new agent work.
+export function reconcileActivityTimes(previous, entries, now = Date.now(), retentionMs = 30 * 86400000) {
+  const base = previous && typeof previous === "object" ? previous : {};
+  const next = { ...base };
+  const live = new Set();
+  let changed = false;
+  for (const { key, status, seedAt } of entries) {
+    if (!key) continue;
+    live.add(key);
+    if (!status) {
+      if (key in next) { delete next[key]; changed = true; }
+      continue;
+    }
+    const state = status === "done" ? "idle" : status;
+    if (next[key]?.s === state && Number.isFinite(next[key]?.at)) continue;
+    const seeded = !(key in next) && state === "idle" && Number.isFinite(seedAt) && seedAt > 0 && seedAt <= now
+      ? seedAt : now;
+    next[key] = { s: state, at: seeded };
+    changed = true;
+  }
+  for (const [key, entry] of Object.entries(next)) {
+    if (!live.has(key) && (!Number.isFinite(entry?.at) || now - entry.at > retentionMs)) {
+      delete next[key];
+      changed = true;
+    }
+  }
+  return { map: changed ? next : base, changed };
+}
+
 // An empty title is an explicit exit. An unseen title can still be restored
 // from a live session when a background terminal has not replayed its output.
 export function shellDisplay(tab, title, session) {
@@ -182,4 +233,74 @@ export function watchShellMatches(catalog, publish, read = readMatches) {
     clearTimeout(timer);
     controller.abort();
   };
+}
+
+export const CLAUDE_EXIT_GRACE_MS = 6000;
+
+// Exiting Claude in a shell clears its OSC title immediately, while the
+// /cli/sessions snapshot can lag by up to one poll interval. Retain an
+// exiting credit until the snapshot drops the session (or links it) or the
+// grace window expires, so unmatched sessions never flash into the sidebar.
+export function reconcileExitingShells(previous, tabs, sessions, links, connection, now = Date.now(), graceMs = CLAUDE_EXIT_GRACE_MS) {
+  const owned = new Set(tabs.filter(tab => tab.kind === "terminal" && !tab.closed && tab.cli_session_id).map(tab => tab.cli_session_id));
+  const running = sessions.filter(session => session.running && !session.paused && !session.claude_desktop && !owned.has(session.id));
+  const runningIds = new Set(running.map(session => session.id));
+  const liveShells = new Map();
+  const active = new Map();
+  const linkedByShell = new Map();
+  if (links) {
+    for (const [sessionId, shellId] of links) {
+      if (runningIds.has(sessionId) && !linkedByShell.has(shellId)) linkedByShell.set(shellId, sessionId);
+    }
+  }
+  for (const tab of tabs) {
+    if (tab.kind !== "terminal" || tab.terminalKind !== "shell" || tab.closed || tab.cli_session_id) continue;
+    liveShells.set(tab.id, tab);
+    if (tab.claudeActive) {
+      active.set(tab.id, { workspace: tab.workspace, linkedSessionId: linkedByShell.get(tab.id) || "" });
+    }
+  }
+  const prior = previous?.connection === connection ? previous : null;
+  const consumed = new Set();
+  const exiting = [];
+  for (const entry of prior?.exiting || []) {
+    if (entry.until <= now) continue;
+    if (entry.linkedSessionId) {
+      if (runningIds.has(entry.linkedSessionId) && !links?.get(entry.linkedSessionId)) exiting.push(entry);
+      continue;
+    }
+    const gone = [...entry.baseline].find(id => (!runningIds.has(id) || links?.get(id)) && !consumed.has(id));
+    if (gone) {
+      consumed.add(gone);
+      continue;
+    }
+    const remaining = new Set([...entry.baseline].filter(id => runningIds.has(id) && !links?.get(id)));
+    if (remaining.size > 0) {
+      exiting.push(remaining.size === entry.baseline.size ? entry : { ...entry, baseline: remaining });
+    }
+  }
+  const unlinkedByWorkspace = new Map();
+  for (const session of running) {
+    if (links?.get(session.id)) continue;
+    if (!unlinkedByWorkspace.has(session.workspace)) unlinkedByWorkspace.set(session.workspace, []);
+    unlinkedByWorkspace.get(session.workspace).push(session.id);
+  }
+  let exited = false;
+  for (const [tabId, info] of prior?.active || []) {
+    if (active.has(tabId)) continue;
+    exited = true;
+    const linkedId = info.linkedSessionId;
+    // A shell that exited Claude while staying open still hides its explicit
+    // link through retained shellLinks; only closed/unlinked exits need a credit.
+    if (linkedId && liveShells.has(tabId) && links?.get(linkedId) === tabId) continue;
+    if (linkedId && runningIds.has(linkedId) && !links?.get(linkedId)) {
+      exiting.push({ id: tabId, workspace: info.workspace, linkedSessionId: linkedId, baseline: new Set([linkedId]), until: now + graceMs });
+      continue;
+    }
+    const baseline = new Set(unlinkedByWorkspace.get(info.workspace) || []);
+    if (baseline.size > 0) {
+      exiting.push({ id: tabId, workspace: info.workspace, linkedSessionId: "", baseline, until: now + graceMs });
+    }
+  }
+  return { connection, active, exiting, exited };
 }

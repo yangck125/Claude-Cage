@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claudeActivity, claudeTitle, matchShells, promptMatches, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, trackClaude, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
+import { claudeActivity, claudeActivityAge, claudeTitle, matchShells, parseTimestampMs, promptMatches, reconcileActivityTimes, reconcileExitingShells, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, trackClaude, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
 import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTerminalCount, previewSessionRows, projectSessionRows, runningTerminalTargets, sessionKey, terminalCounts, terminalResultMatches, unassignedTerminalTabs } from "./session-order.mjs";
 
 test("only the last live terminal in the same project needs confirmation", () => {
@@ -386,4 +386,114 @@ test("a paused terminal and its history row stay selectable from the sidebar", (
     assert.equal(row.sessionPaused, true);
     assert.equal(row.sessionRunningElsewhere, false);
   }
+});
+
+test("exiting Claude in a shell does not flash unmatched sessions into the sidebar before polling catches up", () => {
+  const makeShell = (id, claudeActive = true) => ({
+    id, kind: "terminal", terminalKind: "shell", workspace: "/Claude", claudeActive,
+  });
+  const running = ["s1", "s2", "s3"].map(id => ({ id, title: id, workspace: "/Claude", running: true }));
+  const beforeTabs = [makeShell("a"), makeShell("b"), makeShell("c")];
+  const links = new Map();
+  const s0 = reconcileExitingShells(null, beforeTabs, running, links, "conn-1", 1000, 6000);
+  assert.equal(s0.exiting.length, 0);
+  assert.equal(s0.exited, false);
+
+  // Shell "a" exits Claude back to zsh while /cli/sessions still reports all 3 running.
+  const afterExitOne = [makeShell("a", false), makeShell("b"), makeShell("c")];
+  const s1 = reconcileExitingShells(s0, afterExitOne, running, links, "conn-1", 1200, 6000);
+  assert.equal(s1.exited, true);
+  assert.equal(s1.exiting.length, 1);
+  const rows1 = projectSessionRows(afterExitOne, running, {}, [], new Map(), links, s1.exiting);
+  assert.deepEqual(keys(rows1), ["a", "b", "c"], "stale snapshot must not burst extra Claude rows");
+  assert.equal(showClaudeIcon(rows1[0]), false, "exited shell immediately returns to plain terminal");
+
+  // Shell "b" also exits before the first poll completes.
+  const afterExitTwo = [makeShell("a", false), makeShell("b", false), makeShell("c")];
+  const s2 = reconcileExitingShells(s1, afterExitTwo, running, links, "conn-1", 1500, 6000);
+  assert.equal(s2.exiting.length, 2);
+  const rows2 = projectSessionRows(afterExitTwo, running, {}, [], new Map(), links, s2.exiting);
+  assert.deepEqual(keys(rows2), ["a", "b", "c"]);
+
+  // First refresh drops s1: only one exiting credit settles, keeping s2 covered until s2 stops too.
+  const s3 = reconcileExitingShells(s2, afterExitTwo, running.slice(1), links, "conn-1", 1800, 6000);
+  assert.equal(s3.exiting.length, 1);
+  assert.deepEqual(keys(projectSessionRows(afterExitTwo, running.slice(1), {}, [], new Map(), links, s3.exiting)), ["a", "b", "c"]);
+
+  // Second refresh drops s2: all exiting credits settle cleanly.
+  const s4 = reconcileExitingShells(s3, afterExitTwo, running.slice(2), links, "conn-1", 2100, 6000);
+  assert.equal(s4.exiting.length, 0);
+  assert.deepEqual(keys(projectSessionRows(afterExitTwo, running.slice(2), {}, [], new Map(), links, s4.exiting)), ["a", "b", "c"]);
+
+  // If a session truly remains running externally past the grace window, it becomes visible.
+  const sExpired = reconcileExitingShells(s1, afterExitOne, running, links, "conn-1", 7201, 6000);
+  assert.equal(sExpired.exiting.length, 0);
+  assert.equal(projectSessionRows(afterExitOne, running, {}, [], new Map(), links, sExpired.exiting).length, 6);
+
+  // Changing connection discards any prior exiting state.
+  const sSwitched = reconcileExitingShells(s1, afterExitOne, running, links, "conn-2", 1300, 6000);
+  assert.equal(sSwitched.exiting.length, 0);
+});
+
+test("closing a linked Claude shell suppresses its stale session until polling settles", () => {
+  const shell = { id: "terminal:a", kind: "terminal", terminalKind: "shell", workspace: "/demo", claudeActive: true };
+  const session = { id: "s1", title: "linked", workspace: "/demo", running: true };
+  const s0 = reconcileExitingShells(null, [shell], [session], new Map([["s1", shell.id]]), "conn-1", 1000, 6000);
+  // Shell closes so shellLinks drops "s1", while /cli/sessions still reports s1 running.
+  const s1 = reconcileExitingShells(s0, [], [session], new Map(), "conn-1", 1200, 6000);
+  assert.equal(s1.exiting.length, 1);
+  assert.equal(s1.exiting[0].linkedSessionId, "s1");
+  assert.deepEqual(projectSessionRows([], [session], {}, [], new Map(), new Map(), s1.exiting), []);
+  // Once /cli/sessions drops s1, the exiting credit settles.
+  const s2 = reconcileExitingShells(s1, [], [], new Map(), "conn-1", 1500, 6000);
+  assert.equal(s2.exiting.length, 0);
+});
+
+test("agent activity age matches Herdr formatting and tracks state changes cleanly", () => {
+  assert.equal(claudeActivityAge(0), "<1m");
+  assert.equal(claudeActivityAge(59999), "<1m");
+  assert.equal(claudeActivityAge(60000), "1m");
+  assert.equal(claudeActivityAge(59 * 60000), "59m");
+  assert.equal(claudeActivityAge(60 * 60000), "1h");
+  assert.equal(claudeActivityAge(23 * 3600000), "23h");
+  assert.equal(claudeActivityAge(24 * 3600000), "1d");
+  assert.equal(claudeActivityAge(3 * 86400000), "3d");
+  assert.equal(claudeActivityAge(NaN), "");
+
+  assert.equal(parseTimestampMs(1700000000), 1700000000000);
+  assert.equal(parseTimestampMs(1700000000000), 1700000000000);
+  assert.equal(parseTimestampMs("2026-12-22T08:00:00Z"), Date.parse("2026-12-22T08:00:00Z"));
+  assert.equal(parseTimestampMs(0), null);
+
+  const t0 = 1_700_000_000_000;
+  // Initial idle session seeds from backend updated_at; working starts at now.
+  const r1 = reconcileActivityTimes({}, [
+    { key: "a", status: "idle", seedAt: t0 - 15 * 60000 },
+    { key: "b", status: "working", seedAt: t0 - 15 * 60000 },
+  ], t0);
+  assert.equal(r1.changed, true);
+  assert.deepEqual(r1.map.a, { s: "idle", at: t0 - 15 * 60000 });
+  assert.deepEqual(r1.map.b, { s: "working", at: t0 });
+
+  // Finishing (working -> done) stamps completion time; viewing (done -> idle) preserves it.
+  const t1 = t0 + 2 * 60000;
+  const r2 = reconcileActivityTimes(r1.map, [
+    { key: "a", status: "idle" },
+    { key: "b", status: "done" },
+  ], t1);
+  assert.equal(r2.changed, true);
+  assert.deepEqual(r2.map.b, { s: "idle", at: t1 });
+  const r3 = reconcileActivityTimes(r2.map, [
+    { key: "a", status: "idle" },
+    { key: "b", status: "idle" },
+  ], t1 + 5 * 60000);
+  assert.equal(r3.changed, false);
+  assert.deepEqual(r3.map.b, { s: "idle", at: t1 });
+
+  // Exiting Claude to a plain shell clears its timestamp; stale offline entries >30d are pruned.
+  const stale = { ...r3.map, old: { s: "idle", at: t0 - 31 * 86400000 } };
+  const r4 = reconcileActivityTimes(stale, [{ key: "a", status: undefined }, { key: "b", status: "working" }], t1 + 6 * 60000);
+  assert.equal("a" in r4.map, false);
+  assert.equal("old" in r4.map, false);
+  assert.deepEqual(r4.map.b, { s: "working", at: t1 + 6 * 60000 });
 });

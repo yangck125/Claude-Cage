@@ -228,6 +228,7 @@ export function WorkspaceSidebar({
   tabs,
   sessions = [],
   shellLinks,
+  exitingShells,
   sessionError,
   sessionRefreshing,
   onSessionRefresh,
@@ -544,7 +545,7 @@ export function WorkspaceSidebar({
           const appearance = projectAppearance(projectAppearances, path);
           const rows = projectSessionRows(tabs.filter(tab => tab.kind === "terminal" && folders.includes(tab.workspace)),
             sessions.filter(session => folders.includes(session.workspace)), saved, saved.sessionOrder?.[path], sessionBaseline.current,
-            shellLinks);
+            shellLinks, exitingShells);
           const rowMetadata = { ...saved };
           for (const row of rows) rowMetadata[row.id] = { ...saved[row.id], pinned: row.sessionPinned };
           const expanded = Boolean(query) || !collapsed[path];

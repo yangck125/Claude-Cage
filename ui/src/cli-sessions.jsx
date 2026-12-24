@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Folder, ListFilter, RefreshCw, Search, Trash2 } from "lucide-react";
 import { api } from "./api";
 import { InlineSelect } from "./inline-select";
@@ -37,13 +37,24 @@ export function useCLISessions(enabled, visible) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
-  const refresh = () => { setLoading(true); setRevision(value => value + 1); };
+  const foregroundRefresh = useRef(true);
+  const refresh = useCallback(() => {
+    foregroundRefresh.current = true;
+    setLoading(true);
+    setRevision(value => value + 1);
+  }, []);
+  const sync = useCallback(() => {
+    foregroundRefresh.current = false;
+    setRevision(value => value + 1);
+  }, []);
   useEffect(() => {
     window.addEventListener("cage-cli-sessions-changed", refresh);
     return () => window.removeEventListener("cage-cli-sessions-changed", refresh);
-  }, []);
+  }, [refresh]);
   useEffect(() => {
     if (!enabled || !visible) { setLoading(false); return; }
+    const initialForeground = foregroundRefresh.current;
+    foregroundRefresh.current = true;
     return startSessionPolling(signal => desktopSessionRequest("/sessions", { signal }), {
       onLoading: setLoading,
       onResult: result => {
@@ -51,13 +62,13 @@ export function useCLISessions(enabled, visible) {
         setError(result.notice || "");
       },
       onError: error => setError(error.message),
-    });
+    }, { initialForeground });
   }, [enabled, visible, revision]);
   const continued = view => {
     setSessions(previous => previous.map(session => session.id === view.id ? { ...session, paused: view.paused } : session));
     refresh();
   };
-  return { sessions, error, loading, refresh, continued };
+  return { sessions, error, loading, refresh, sync, continued };
 }
 
 export function ArchivedSessions({ request = desktopSessionRequest, ready, onRestored }) {

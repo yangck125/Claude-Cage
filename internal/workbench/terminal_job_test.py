@@ -171,6 +171,7 @@ class TerminalJobTest(unittest.TestCase):
         self.workspace = home / "project"
         self.workspace.mkdir()
         (home / ".bashrc").write_text("PS1='test-shell> '\n")
+        (home / ".zshrc").write_text("PS1='test-shell> '\n")
         bin_dir = home / "bin"
         bin_dir.mkdir()
         installed = home / ".local/share/workbench/cli-channel-code"
@@ -310,8 +311,8 @@ class TerminalJobTest(unittest.TestCase):
         self.wait_for(b"cli-exiting")
         os.write(self.master, b"touch stale-input-executed\n")
         self.wait_for(b"test-shell> ")
-        os.write(self.master, b"""printf 'status=%d flags=%d mask=%s\\n' "$?" "$(env | grep -c '^CAGE_')" "$(umask)"\n""")
-        self.wait_for(b"status=23 flags=0 mask=0027")
+        os.write(self.master, b"""printf 'status=%d flags=%d mask=%s shell=%s\\n' "$?" "$(env | grep -c '^CAGE_')" "$(umask)" "${ZSH_VERSION:+zsh}"\n""")
+        self.wait_for(b"status=23 flags=0 mask=027 shell=zsh")
         self.assertFalse((self.workspace / "stale-input-executed").exists())
         self.wait_for(b"test-shell> ")
         os.write(self.master, b"claude\n")

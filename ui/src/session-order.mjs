@@ -61,7 +61,7 @@ export function previewSessionRows(rows, active, showAll, limit = SESSION_PREVIE
   return showAll ? rows : rows.filter((row, index) => index < limit || (active && row.id === active));
 }
 
-export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline, shellLinks) {
+export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline, shellLinks, exitingShells) {
   // Index catalog lookups once. Large projects otherwise rescan every session
   // for each tab, row, and manual rank. Maps keep the first match, preserving
   // the find()/indexOf() semantics used before.
@@ -71,9 +71,14 @@ export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline,
   const liveBySession = new Map();
   for (const tab of live) if (!liveBySession.has(tab.cli_session_id)) liveBySession.set(tab.cli_session_id, tab);
   const linked = new Map();
+  const exitingLinked = new Set(exitingShells?.map(entry => entry.linkedSessionId).filter(Boolean));
   const unlinked = [...sessionsByID.values()].filter(session => {
     const shellID = shellLinks?.get(session.id);
-    if (!shellID || liveBySession.has(session.id)) return true;
+    if (!shellID || liveBySession.has(session.id)) {
+      if (!liveBySession.has(session.id) && exitingLinked.has(session.id) &&
+          session.running && !session.paused && !session.claude_desktop) return false;
+      return true;
+    }
     linked.set(shellID, session);
     return false;
   });
@@ -84,6 +89,10 @@ export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline,
   for (const tab of live) {
     if (tab.terminalKind !== "shell" || !tab.claudeActive || tab.closed || tab.cli_session_id || linked.has(tab.id)) continue;
     unmatchedShells.set(tab.workspace, (unmatchedShells.get(tab.workspace) || 0) + 1);
+  }
+  for (const entry of exitingShells || []) {
+    if (entry.linkedSessionId) continue;
+    unmatchedShells.set(entry.workspace, (unmatchedShells.get(entry.workspace) || 0) + 1);
   }
   // If there are more transcripts than local Claude shells, some must be
   // external. Keep them visible until an unambiguous link is available.

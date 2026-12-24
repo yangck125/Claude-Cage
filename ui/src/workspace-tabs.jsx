@@ -24,6 +24,7 @@ import { dropAfter, moveItem, tabName } from "./workspace-state.mjs";
 import { AgentIcon } from "./agent-icon";
 import claudeLogo from "./claude-logo.svg";
 import { showClaudeIcon } from "./shell-sessions.mjs";
+import { ClaudeStatusMark, claudeStatusLabel } from "./claude-status";
 import { useTranslation } from "./interface-language.mjs";
 
 export function TabIcon({ kind, favicon, agent, accountNumber, size = 16 }) {
@@ -412,10 +413,7 @@ export function WorkspaceTabs({
             ? "Claude Desktop 占用中，请先在 Claude Desktop 中退出此会话再接续"
             : "其他窗口占用中，退出原会话后可接续");
           const activity = !horizontal && !vertical && !opening && !runningElsewhere && !tab.sessionPaused && tab.claudeStatus;
-          const activityLabel = activity && {
-            working: tr("会话正在运行"), idle: tr("Agent 空闲"),
-            done: tr("Claude Code 已完成回复"), blocked: tr("Claude Code 等待确认"),
-          }[activity];
+          const activityLabel = claudeStatusLabel(activity, tr);
           const OwnerIcon = tab.sessionClaudeDesktop ? Monitor : TerminalSquare;
           const openError = tab.historySession && sessionOpenError?.id === tab.cli_session_id ? sessionOpenError.message : "";
           const errorID = `session-open-error-${tab.cli_session_id}`;
@@ -527,12 +525,9 @@ export function WorkspaceTabs({
                 {!horizontal && !vertical && tab.kind === "terminal" && !tab.historySession && (tab.closed
                   ? <small className="terminal-state-label">{tr("已结束")}</small>
                   : tab.host_input && <small className="terminal-state-label">{tr("本机控制")}</small>)}
-                {activity && <span className="session-activity claude-status" data-status={activity} aria-hidden="true">
-                  {activity === "working" && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2">
-                    <circle cx="12" cy="12" r="9.4" opacity=".24" />
-                    <path d="M12 2.6A9.4 9.4 0 0 1 21.4 12" strokeLinecap="round" />
-                  </svg>}
-                  {activity === "blocked" && "!"}
+                {activity && <span className="session-activity claude-activity" aria-hidden="true">
+                  {tab.claudeStatusAge && <span className="claude-age">{tab.claudeStatusAge}</span>}
+                  <ClaudeStatusMark status={activity} />
                 </span>}
                 {!activity && !tab.sessionPaused && !horizontal && !vertical && (opening || tab.sessionActive && !runningElsewhere) &&
                   <LoaderCircle size={13} className="spin session-activity" role="img" aria-label={opening ? tr("正在打开会话") : tr("会话正在运行")} />}
@@ -552,7 +547,7 @@ export function WorkspaceTabs({
                 </button>
               ) : (
                 <button className="icon-button sidebar-more" aria-label={tr("{0} 的操作", title)}
-                  aria-haspopup="menu" aria-expanded={menuTab?.id === tab.id}
+                  data-no-hint="" aria-haspopup="menu" aria-expanded={menuTab?.id === tab.id}
                   onClick={event => showMenu(tab, event)}><MoreHorizontal size={15} /></button>
               )}
             </div>
