@@ -30,7 +30,7 @@
   "本机控制": "Controlada desde este equipo",
   "本机启动的 Claude 正常退出后关闭标签": "Cerrar la pestaña de Claude iniciado en este equipo cuando termine normalmente",
   "默认关闭。停止、断开连接或锁定时保留已结束的标签。": "Desactivado de forma predeterminada. Al detener, desconectar o bloquear, la pestaña finalizada se conserva.",
-"share.unmounted": "El recurso compartido base se desmontó y la máquina virtual sigue en ejecución. Guarde el trabajo, detenga el entorno y vuelva a iniciarlo para montarlo de nuevo; las sesiones en curso se interrumpen. Esta vez no se reinicia solo.",
+  "share.unmounted": "El recurso compartido base se desmontó y la máquina virtual sigue en ejecución. Guarde el trabajo, detenga el entorno y vuelva a iniciarlo para montarlo de nuevo; las sesiones en curso se interrumpen. Esta vez no se reinicia solo.",
   "隐藏 Claude 账号名和邮箱": "Ocultar nombres y correos de las cuentas de Claude",
   "请先显示账号名以确认接续账号。": "Muestra los nombres para confirmar la cuenta de destino.",
   "browser.ssh.forward": "Error al conectar con el navegador: el entorno responde, pero el componente del navegador no aceptó el reenvío; puede que aún se esté iniciando o que esté detenido. Espera a que el entorno termine de iniciarse y vuelve a conectar el navegador; si el error continúa, reinicia el entorno.",
@@ -3800,8 +3800,5 @@
   "{0}（无 IPv4）": "{0} (sin IPv4)",
   "{0}（不存在）": "{0} (no existe)",
   "Claude": "Claude",
-  "侧栏图标": "Icono de la barra lateral",
-  "Cage 标志": "Logotipo de Cage",
-  "Claude 菊花": "Flor de Claude",
   "关闭选项": "Desactivado"
 }

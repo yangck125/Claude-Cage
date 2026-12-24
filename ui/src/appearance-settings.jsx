@@ -13,10 +13,6 @@ import {
 } from "lucide-react";
 import { api, native, nativeAvailable } from "./api";
 import { useAppearance } from "./appearance";
-import { useBrandIcon } from "./brand-logo";
-import { writeBrandIcon } from "./brand-icon.mjs";
-import logo from "./logo.png";
-import claudeLogo from "./claude-logo.svg";
 import { isLinux, isMac, isWindows } from "./platform.mjs";
 import {
   colorGroups,
@@ -674,7 +670,6 @@ function ThemeLibrary({ appearance, update, saving, onError }) {
 }
 export function AppearanceSettings() {
   const tr = useTranslation();
-  const brandIcon = useBrandIcon();
   const { appearance, theme, variant, loading, saving, error, update, retry } =
     useAppearance();
   const [codeFonts, setCodeFonts] = useState(
@@ -749,24 +744,6 @@ export function AppearanceSettings() {
                   onClick={() => patch({ mode })}
                 >
                   <Icon size={15} />
-                  {tr(label)}
-                </button>
-              ))}
-            </div>
-          </SettingRow>
-          <SettingRow label={tr("侧栏图标")}>
-            <div className="appearance-mode brand-icon-choice" role="group" aria-label={tr("侧栏图标")}>
-              {[
-                ["cage", "Cage 标志", logo],
-                ["claude", "Claude 菊花", claudeLogo],
-              ].map(([id, label, src]) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={brandIcon === id}
-                  onClick={() => writeBrandIcon(id)}
-                >
-                  <img src={src} width="16" height="16" alt="" draggable={false} />
                   {tr(label)}
                 </button>
               ))}

@@ -94,18 +94,6 @@
   font-weight: 560;
   box-shadow: var(--shadow-xs);
 }
-.brand-icon-choice button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
-}
-.brand-icon-choice img {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-  border-radius: 3px;
-}
 .theme-card-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
