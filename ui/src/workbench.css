@@ -590,7 +590,7 @@
   height: 14px;
   color: var(--quiet);
 }
-.sidebar-tab > button > img { flex: none; }
+.sidebar-tab > button > img { flex: none; margin-inline-start: 6px; }
 .workbench-shell .sidebar-tab .sidebar-more { background: transparent; color: var(--quiet); }
 .workbench-shell .sidebar-tab .sidebar-more:hover { background: var(--wash); }
 .workbench-shell .sidebar-tab > button:first-child { padding-inline-end: 27px; }

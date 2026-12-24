@@ -4,7 +4,7 @@ import { useTranslation } from "./interface-language.mjs";
 
 const modalStack = [];
 
-export function Modal({ title, children, onClose, wide = false, footer, anchor, icon }) {
+export function Modal({ title, children, onClose, wide = false, footer, anchor, icon, className = "" }) {
   const tr = useTranslation();
   const panel = useRef(),
     closeRef = useRef(onClose);
@@ -104,7 +104,7 @@ export function Modal({ title, children, onClose, wide = false, footer, anchor, 
     >
       <section
         ref={panel}
-        className={`modal ${wide ? "wide" : ""}`}
+        className={`modal ${wide ? "wide" : ""} ${className}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={tr(title)}
