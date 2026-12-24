@@ -452,7 +452,7 @@ export function WorkspaceTabs({
                 aria-busy={opening || undefined}
                 aria-describedby={openError ? errorID : undefined}
                 aria-description={tab.sessionPaused ? tr("已暂停") : runningElsewhere ? runningNotice : activityLabel || undefined}
-                aria-label={[title, tab.claudeLabel].filter(Boolean).join(" · ")}
+                aria-label={[title, (horizontal || vertical) && tab.claudeLabel].filter(Boolean).join(" · ")}
                 aria-selected={tab.historySession ? undefined : tab.id === active}
                 aria-keyshortcuts={[
                   !horizontal && !vertical && "F2",
@@ -518,7 +518,7 @@ export function WorkspaceTabs({
                   agent={tab.terminalKind === "claude-login"}
                   accountNumber={tab.claudeAccountNumber} />}
                 <span>{title}</span>
-                {tab.claudeLabel && <small className="claude-tab-profile">{tab.claudeLabel}</small>}
+                {(horizontal || vertical) && tab.claudeLabel && <small className="claude-tab-profile">{tab.claudeLabel}</small>}
                 {tab.sessionWorktree && <small className="session-worktree-label">{tr("工作树 {0}", tab.sessionWorktree)}</small>}
                 {saved[tab.id]?.pinned && <Pin size={11} className="tab-pin" />}
                 {tab.sessionPaused && <small className="session-paused-label">{tr("已暂停")}</small>}

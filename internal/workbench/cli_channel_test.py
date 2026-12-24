@@ -670,6 +670,29 @@ class ChannelTests(unittest.TestCase):
         self.assertFalse(item["active"], "closed CLI retained activity")
         self.assertFalse(item["running"])
 
+    @patch.object(channel, "running_sessions", return_value=[])
+    def test_idle_registration_clears_a_stale_side_question_busy_flag(self, _registry):
+        self.history(self.session, self.project, [
+            {"type":"user", "message":{"content":"hello"}},
+            {"type":"assistant", "message":{"content":"done"}},
+        ])
+        connection = str(uuid.uuid4())
+        with channel.state_file(connection) as state:
+            state.update(cli_id=self.session, config=str(self.home / ".claude"), workspace=self.project,
+                         pid=os.getpid(), busy=True, display={"id":"side", "text":"side answer", "index":0})
+        registration = self.home / ".claude/sessions" / (str(os.getpid()) + ".json")
+        registration.parent.mkdir(parents=True, exist_ok=True)
+        channel.save(registration, {"sessionId": self.session, "pid": os.getpid(), "status": "idle", "kind": "interactive"})
+        request = {"accounts":["default"], "workspaces":{self.project:self.project}}
+        item = channel.discover(request)[0]
+        self.assertFalse(item["active"], "idle Claude registration stayed active after a side question")
+        view = channel.view(self.home / ".claude", self.session)
+        self.assertFalse(view["active"])
+        self.assertEqual(view["turns"][-1]["status"], "completed")
+        channel.save(registration, {"sessionId": self.session, "pid": os.getpid(), "status": "busy", "kind": "interactive"})
+        self.assertTrue(channel.discover(request)[0]["active"])
+        self.assertTrue(channel.view(self.home / ".claude", self.session)["active"])
+
     def test_discovery_reports_external_idle_process_and_clears_after_exit(self):
         self.history(self.session, self.project, [{"type":"user", "message":{"content":"hello"}}])
         other = str(uuid.uuid4())

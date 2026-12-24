@@ -18,7 +18,9 @@ export function trackClaude(terminal, publish, initialTitle) {
     if (!name && value && !title) return;
     title = name;
     if (!name) report = undefined;
-    activity = name && /^[◐◑◒◓]/u.test(value) ? "working" : undefined;
+    // ✳ is the idle glyph. Publish it so a stale session.active flag cannot
+    // keep the sidebar spinner after the turn, including after /btw.
+    activity = !name ? undefined : /^[◐◑◒◓]/u.test(value) ? "working" : /^✳/u.test(value) ? "idle" : undefined;
   });
   // Herdr's OSC 7501 root status takes precedence over the title animation.
   const reports = terminal.parser.registerOscHandler(7501, data => {

@@ -2359,6 +2359,7 @@ function App() {
           title={dialogTitle(dialog, claudeProfiles.hideNames)}
           icon={dialog.icon}
           anchor={dialog.anchor}
+          className={dialog.secondary ? "quit-dialog" : ""}
           onClose={dialog.pending ? undefined : () => finishDialog(false)}
           footer={
             <>

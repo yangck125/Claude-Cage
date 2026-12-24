@@ -1020,6 +1020,20 @@ button.large {
 .modal.wide {
   width: min(760px, 100%);
 }
+.modal.quit-dialog {
+  width: min(520px, 100%);
+}
+.modal.quit-dialog .modal-body > p {
+  line-height: 1.55;
+}
+.modal.quit-dialog .modal-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.modal.quit-dialog .modal-footer button {
+  min-height: 34px;
+  padding-inline: 14px;
+}
 .modal-head {
   height: 58px;
   display: flex;
