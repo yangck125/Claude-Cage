@@ -34,8 +34,8 @@ import {
   Trash2,
   UsersRound,
 } from "lucide-react";
-import logo from "./logo.png";
 import claudeLogo from "./claude-logo.svg";
+import { BrandLogo } from "./brand-logo";
 import { dropAfter, isClientProjectPath, moveItem, orderedProjects as sortProjects, projectAppearance, projectName } from "./workspace-state.mjs";
 import { ProjectAppearanceDialog, ProjectIcon } from "./project-appearance";
 import { WorkspaceTabs } from "./workspace-tabs";
@@ -400,7 +400,7 @@ export function WorkspaceSidebar({
           aria-current={home ? "page" : undefined}
           title={tr("工作台")}
         >
-          <img className="brand-logo" src={logo} alt="" />
+          <BrandLogo className="brand-logo" />
           <span>Cage</span>
         </button>
         {ssh && <button type="button" className="ssh-navigation" onClick={ssh.open}

@@ -29,6 +29,7 @@ import { applyInterfaceLanguage } from "./interface-language.mjs";
 import { HostForm } from "./remote-host-form";
 import { SSHConfigImport } from "./ssh-config-import";
 import logo from "./logo.png";
+import { BrandLogo } from "./brand-logo";
 import "./remote-hosts.css";
 import { translate, useTranslation } from "./interface-language.mjs";
 import { LanguageSettings } from "./language-settings";
@@ -656,7 +657,7 @@ function Environment({ context, refresh, children }) {
         ) : remote ? (
           <Server size={16} />
         ) : (
-          <img className="brand-logo" src={logo} alt="" />
+          <BrandLogo className="brand-logo" />
         )}
         <strong>{ready ? hostName : "Cage"}</strong>
         {ready && (

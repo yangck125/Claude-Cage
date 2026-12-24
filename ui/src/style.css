@@ -2079,8 +2079,18 @@ svg {
 }
 .project-appearance-icons .project-appearance-options {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
+}
+.project-claude-icon {
+  display: block;
+  flex: none;
+  object-fit: contain;
+}
+.project-appearance-preview > .project-claude-icon,
+.project-appearance-icons .project-claude-icon {
+  width: 17px;
+  height: 17px;
 }
 .project-appearance-icons label {
   height: 40px;
@@ -2467,9 +2477,16 @@ svg {
 .menu.terminal-create-menu button:focus-visible {
   background: var(--hover);
 }
+.terminal-create-menu svg,
+.terminal-create-menu img {
+  flex: none;
+}
 .terminal-create-menu svg {
   color: var(--muted);
-  flex: none;
+}
+.terminal-create-menu img {
+  width: 16px;
+  height: 16px;
 }
 .terminal-limit-note {
   margin: 0;

@@ -7,6 +7,13 @@ export const languages = [
     firstLookLabel: '首次启动界面', releaseNotesLabel: '版本说明与校验文件', issuesLabel: '问题反馈',
   },
   {
+    code: 'en-US', name: 'English', lang: 'en-US', dir: 'ltr',
+    localBuildLabel: "Build locally", buildGuideLabel: "Build guide",
+    languageLabel: 'Language', downloadLabel: "Download the app", platformLabel: "Choose a download platform", closeLabel: "Close", installGuideLabel: "Install guide", unavailableLabel: "No public package yet", unsignedLabel: "Preview · unsigned",
+    checksLabel: 'Network and isolation checks', communityCheckLabel: 'Community browser check',
+    firstLookLabel: 'First-launch screen', releaseNotesLabel: 'Release notes and checksums', issuesLabel: 'Report an issue',
+  },
+  {
     code: 'zh-TW', name: '繁體中文', lang: 'zh-TW', dir: 'ltr',
     localBuildLabel: "在本機自行建置", buildGuideLabel: "建置說明",
     languageLabel: '語言', downloadLabel: "下載應用程式", platformLabel: "選擇下載平台", closeLabel: "關閉", installGuideLabel: "安裝說明", unavailableLabel: "尚無公開安裝包", unsignedLabel: "預覽版 · 未簽章",

@@ -69,6 +69,7 @@ test("project appearance keeps each project independent, rejects unknown values 
   assert.deepEqual(projectAppearance(undefined, "/a"), { color: "", icon: "" });
   assert.deepEqual(projectAppearance({ "/a": "red" }, "/a"), { color: "", icon: "" });
   assert.deepEqual(projectAppearance({ "/a": { color: "url(x)", icon: "../../etc" } }, "/a"), { color: "", icon: "" });
+  assert.equal(projectAppearance({ "/a": { icon: "claude" } }, "/a").icon, "claude");
   assert.deepEqual(projectAppearance({}, "toString"), { color: "", icon: "" });
   let saved = setProjectAppearance({}, "/a", { color: "red", icon: "code" });
   saved = setProjectAppearance(saved, "/b", { color: "blue" });

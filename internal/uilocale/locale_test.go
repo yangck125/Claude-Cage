@@ -81,7 +81,8 @@ func TestMatchHostDisplayLanguages(t *testing.T) {
 		want      string
 	}{
 		{nil, "zh-CN"},
-		{[]string{"en-US", "de-DE"}, "zh-CN"},
+		{[]string{"en-US", "de-DE"}, "en-US"},
+		{[]string{"en-GB"}, "en-US"},
 		{[]string{"de-DE", "fr-CA", "ko-KR"}, "fr"},
 		{[]string{"ru_RU.UTF-8"}, "ru"},
 		{[]string{"zh-Hant-CN"}, "zh-TW"},

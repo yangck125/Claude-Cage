@@ -57,6 +57,7 @@
   font-size: 0.9286rem;
   font-weight: 560;
   color: var(--strong);
+  white-space: nowrap;
 }
 .appearance-row p {
   margin: 4px 0 0;
@@ -92,6 +93,18 @@
   color: var(--strong);
   font-weight: 560;
   box-shadow: var(--shadow-xs);
+}
+.brand-icon-choice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.brand-icon-choice img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 3px;
 }
 .theme-card-grid {
   display: grid;
@@ -390,7 +403,8 @@
   text-align: center;
 }
 .appearance-control .inline-select {
-  min-width: 120px;
+  width: max-content;
+  min-width: 11.5rem;
   font-size: 0.929rem;
 }
 .appearance-sample {

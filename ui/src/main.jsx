@@ -93,7 +93,7 @@ import { BrowserSettingsPage } from "./browser-settings";
 import { MicrophoneIndicator, useAudioInput, useAudioOutput } from "./audio";
 import { EnvironmentMenu } from "./environment-menu";
 import { ProjectDialog } from "./project-dialog";
-import { ProjectIcon } from "./project-appearance";
+import { ProjectAppearanceDialog, ProjectIcon } from "./project-appearance";
 import {
   readLocal,
   orderedTabs,
@@ -237,6 +237,7 @@ function App() {
     [savedTabs, setSavedTabs] = useState(readLocal(clientStorageKey("cage-tab-layout"), {})),
     [privateTabMetadata, setPrivateTabMetadata] = useState({}),
     [projectDialog, setProjectDialog] = useState(null),
+    [launcherAppearanceOpen, setLauncherAppearanceOpen] = useState(false),
     [rename, setRename] = useState(null),
     [toast, setToast] = useState(""),
     [toastTone, setToastTone] = useState(""),
@@ -2872,7 +2873,16 @@ function App() {
                   {launchReady ? (
                     <div className="project-launcher">
                       <header data-project-color={launcherAppearance.color || undefined}>
-                        <ProjectIcon icon={launcherAppearance.icon} size={32} />
+                        <button
+                          type="button"
+                          className="project-launcher-icon"
+                          aria-label={tr("项目外观")}
+                          title={tr("项目外观")}
+                          disabled={!workspace}
+                          onClick={() => workspace && setLauncherAppearanceOpen(true)}
+                        >
+                          <ProjectIcon icon={launcherAppearance.icon} size={32} />
+                        </button>
                         <h1 title={workspace ? project : undefined}>{workspace ? project : tr("工作台")}</h1>
                         <p dir="auto" title={workspace}>
                           {homeHost}{workspace && <> · {workspace}</>}
@@ -3124,6 +3134,17 @@ function App() {
             await refreshSettings();
             await refreshStatus.current?.();
             if (members.includes(selectedProject)) setSelectedProject(workspace);
+          }}
+        />
+      )}
+      {launcherAppearanceOpen && workspace && (
+        <ProjectAppearanceDialog
+          path={workspace}
+          project={projectName(workspace, groups)}
+          saved={savedProjectAppearance[tabLayoutKey] || {}}
+          onClose={() => setLauncherAppearanceOpen(false)}
+          onSave={value => {
+            if (updateProjectAppearance([workspace], value)) setLauncherAppearanceOpen(false);
           }}
         />
       )}

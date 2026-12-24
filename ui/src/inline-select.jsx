@@ -15,6 +15,8 @@ export function InlineSelect({
   editable = false,
   inline = false,
   displayLabel,
+  className,
+  listClassName,
   ...props
 }) {
   const tr = useTranslation();
@@ -140,7 +142,7 @@ export function InlineSelect({
       id={id}
       role="listbox"
       aria-label={props["aria-label"] ? tr("{0}选项", props["aria-label"]) : tr("选项")}
-      className={`inline-select-list${inline ? " inline-select-list--inline" : ""}`}
+      className={`inline-select-list${inline ? " inline-select-list--inline" : ""}${listClassName ? ` ${listClassName}` : ""}`}
       style={inline ? undefined : position}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => event.preventDefault()}
@@ -172,7 +174,7 @@ export function InlineSelect({
     </span>
   );
   return (
-    <span ref={root} className="inline-select">
+    <span ref={root} className={className ? `inline-select ${className}` : "inline-select"}>
       {editable ? (
         <input
           {...common}

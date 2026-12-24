@@ -46,7 +46,8 @@
 }
 .project-launcher header { margin-bottom: var(--launch-gap); }
 .welcome-icon,
-.project-launcher header > svg {
+.project-launcher header > svg,
+.project-launcher-icon {
   display: block;
   margin: 0 auto 14px;
   width: 62px;
@@ -56,6 +57,16 @@
   color: var(--project-color, var(--accent));
   background: color-mix(in srgb, currentColor 10%, transparent);
   stroke-width: 1.65;
+}
+.project-launcher-icon {
+  border: 0;
+  cursor: pointer;
+}
+.project-launcher-icon > svg,
+.project-launcher-icon > img {
+  display: block;
+  width: 34px;
+  height: 34px;
 }
 .workbench-main .project-launcher :is(h1, p) {
   margin: 0;
@@ -472,7 +483,7 @@
   min-height: 30px;
   transition: padding 180ms var(--ease-out), gap 180ms var(--ease-out), background-color 120ms var(--ease-out);
 }
-.workbench-shell .project-disclosure > svg:first-child { width: 15px; height: 15px; }
+.workbench-shell .project-disclosure > :is(svg, .project-claude-icon):first-child { width: 15px; height: 15px; }
 .workbench-shell .sidebar-tabs { position: relative; margin: 2px 0 7px; }
 .terminal-strip .is-dragging .strip-item[data-dragging],
 .sidebar-tabs.is-dragging .sidebar-tab.dragging {
@@ -660,7 +671,8 @@
 }
 #terminal-create-menu.terminal-create-form { width: min(285px, 90vw); padding: 14px; }
 #terminal-create-menu [role="menuitem"] { border-radius: 7px; font-size: .88rem; }
-#terminal-create-menu [role="menuitem"] svg { width: 16px; height: 16px; }
+#terminal-create-menu [role="menuitem"] svg,
+#terminal-create-menu [role="menuitem"] img { width: 16px; height: 16px; }
 #terminal-create-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
 @media (max-height: 710px) {
   .workbench-shell .sidebar-navigation { max-height: 32vh; overflow-y: auto; }

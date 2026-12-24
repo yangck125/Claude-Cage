@@ -2,7 +2,7 @@ import { placeMenu } from "./anchored-menu.mjs";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { TerminalSquare } from "lucide-react";
 import { createPortal } from "react-dom";
-import { AgentIcon } from "./agent-icon";
+import claudeLogo from "./claude-logo.svg";
 import { accountCaption } from "./account-privacy";
 import { InlineSelect } from "./inline-select";
 import { inSelectPopup } from "./select-popup";
@@ -171,7 +171,7 @@ export function TerminalMenu({ choice, busy, atLimit = false, profiles, usesOffi
         <TerminalSquare size={16} />{tr("普通终端")}
       </button>
       <button role="menuitem" disabled={busy || atLimit} onClick={configureCode}>
-        <AgentIcon />{tr("Claude 终端")}
+        <img src={claudeLogo} width="16" height="16" alt="" draggable={false} />{tr("Claude 终端")}
       </button>
     </div>, document.body,
   );

@@ -15,11 +15,28 @@
   flex: none;
   color: var(--muted);
 }
-.startup-language .inline-select {
-  flex: 0 1 9.5rem;
-  inline-size: 9.5rem;
+.language-select {
+  min-inline-size: 11.5rem;
+  inline-size: max-content;
   max-inline-size: 100%;
-  min-inline-size: 0;
+}
+.settings-page .settings-row-control .language-select {
+  min-width: 11.5rem;
+  width: max-content;
+  max-width: 100%;
+}
+.language-select .inline-select-trigger > span,
+.language-select-list [role="option"] > span {
+  white-space: nowrap;
+}
+.language-select-list [role="option"] {
+  overflow-wrap: normal;
+}
+.startup-language .inline-select {
+  flex: 0 1 auto;
+  inline-size: max-content;
+  min-inline-size: 11.5rem;
+  max-inline-size: 100%;
 }
 .startup-language .inline-select-trigger {
   justify-content: space-between;
