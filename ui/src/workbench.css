@@ -586,8 +586,9 @@
 }
 .workbench-shell .sidebar-tab > button[role="tab"] > svg:first-child,
 .workbench-shell .sidebar-tab > button.sidebar-session > svg:first-child {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  margin-inline-start: 6px;
   color: var(--quiet);
 }
 .sidebar-tab > button > img { flex: none; margin-inline-start: 6px; }
