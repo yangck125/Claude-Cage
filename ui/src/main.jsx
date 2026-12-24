@@ -53,7 +53,7 @@ import { PluginDesktopApp, desktopAppPath } from "./plugin-desktop-app";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 import { TerminalStrip } from "./terminal-strip";
 import { claudeActivity, shellDisplay, visibleSession } from "./shell-sessions.mjs";
-import { useClaudeActivityAges, useExitingClaudeShells, useShellLinks, useShellTitles } from "./use-shell-links";
+import { useClaudeActivityAges, useShellLinks, useShellTitles } from "./use-shell-links";
 import "./workbench.css";
 import { useCLISessions, desktopSessionRequest, sessionsChanged } from "./cli-sessions";
 import { SessionAccount } from "./session-account";
@@ -431,7 +431,7 @@ function App() {
     });
   }, [tabs]);
   const claudeTitles = useShellTitles(tabs, terminalTabsScope, claudeStates);
-  const { links: shellLinks, checking: checkingShells } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
+  const { links: shellLinks } = useShellLinks(tabs, cliSessions.sessions, currentClient.connection_id, claudeTitles);
   const linkedShells = new Map();
   for (const session of cliSessions.sessions) {
     const shell = shellLinks.get(session.id);
@@ -2133,7 +2133,6 @@ function App() {
     const claudeStatusAge = activityAges.get(tab.id);
     return claudeStatusAge ? { ...tab, claudeStatusAge } : tab;
   });
-  const exitingShells = useExitingClaudeShells(displayTabs, cliSessions.sessions, shellLinks, currentClient.connection_id, cliSessions.sync);
   const labels = shellTabLabels(displayTabs, metadata);
   const browserTabs = displayTabs.filter((tab) => tab.kind !== "terminal");
   // Switching terminal tabs should only change visibility and keyboard focus.
@@ -2584,8 +2583,7 @@ function App() {
             projectAppearances={savedProjectAppearance[tabLayoutKey] || {}}
             tabs={displayTabs}
             shellLinks={shellLinks}
-            exitingShells={exitingShells}
-            sessions={cliSessions.sessions.filter(session => visibleSession(session) && !checkingShells.has(session.id)).map(session => ({ ...session,
+            sessions={cliSessions.sessions.filter(visibleSession).map(session => ({ ...session,
               claudeAccountNumber: claudeNumbers.get(session.account_id) }))}
             sessionError={cliSessions.error}
             sessionRefreshing={cliSessions.loading}

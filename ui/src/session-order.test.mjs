@@ -112,13 +112,13 @@ test("unmatched running transcripts don't create a shell chooser beside existing
   assert.equal(rows[1].cli_session_id, undefined);
   const other = [{ ...session, workspace: "/other" }, { ...session, id: "paused", paused: true },
     { ...session, id: "desktop", claude_desktop: true }];
-  assert.equal(projectSessionRows(shells, other, {}, [], new Map()).length, 5);
+  assert.deepEqual(keys(projectSessionRows(shells, other, {}, [], new Map())), ["session:paused", "a", "b"]);
   const external = { ...session, id: "outside" };
   const mixed = projectSessionRows(shells, [...history, external], {}, [], new Map(), links);
-  assert.ok(mixed.some(row => row.historySession === external));
+  assert.deepEqual(keys(mixed), ["a", "b"]);
   const resolved = projectSessionRows(shells, [...history, external], {}, [], new Map(), new Map([...links, ["second", "b"]]));
-  assert.deepEqual(keys(resolved), ["session:outside", "a", "b"]);
-  assert.equal(projectSessionRows([{ ...shells[0], claudeActive: false }], [session], {}, [], new Map()).length, 2);
+  assert.deepEqual(keys(resolved), ["a", "b"]);
+  assert.deepEqual(keys(projectSessionRows([{ ...shells[0], claudeActive: false }], [session], {}, [], new Map())), ["a"]);
 });
 
 test("only unseen finishes have a dot and watching, restarting or exiting clears it", () => {
@@ -216,18 +216,26 @@ test("a discarded lookup cannot link a session in the next connection", async ()
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(published, []);
 });
-test("external running state blocks only history without an owned live terminal", () => {
-  const running = [{id:"external",running:true}, {id:"owned",running:true,claude_desktop:true}, {id:"stopped",running:false,claude_desktop:true}, {id:"desktop",running:true,claude_desktop:true}];
-  const tabs = [{id:"terminal:owned",cli_session_id:"owned"}, {id:"terminal:old",cli_session_id:"external",closed:true}];
+test("unlinked external running sessions never materialize as standalone sidebar rows", () => {
+  const running = [
+    { id: "external", running: true },
+    { id: "owned", running: true, claude_desktop: true },
+    { id: "stopped", running: false, claude_desktop: true },
+    { id: "desktop", running: true, claude_desktop: true },
+    { id: "paused", running: true, paused: true },
+  ];
+  const tabs = [
+    { id: "terminal:owned", cli_session_id: "owned" },
+    { id: "terminal:old", cli_session_id: "external", closed: true },
+  ];
   const rows = projectSessionRows(tabs, running, {}, undefined, new Map());
-  assert.equal(rows.find(row=>row.cli_session_id==="external").sessionRunningElsewhere,true);
-  assert.equal(rows.find(row=>row.cli_session_id==="owned").sessionRunningElsewhere,false);
-  assert.equal(rows.find(row=>row.cli_session_id==="stopped").sessionRunningElsewhere,false);
-  assert.equal(rows.find(row=>row.cli_session_id==="desktop").sessionClaudeDesktop,true);
-  assert.equal(rows.filter(row=>row.sessionClaudeDesktop).length,1,"only confirmed live Desktop history gets a desktop indicator");
-  const exited = projectSessionRows(tabs, running.map(session=>({...session,running:false})), {}, undefined, new Map());
-  assert.equal(exited.some(row=>row.sessionRunningElsewhere),false);
-  assert.equal(exited.some(row=>row.sessionClaudeDesktop),false);
+  assert.deepEqual(rows.map(row => row.id), ["terminal:owned", "session:stopped", "session:paused", "terminal:old"]);
+  assert.equal(rows.find(row => row.id === "terminal:owned").sessionRunningElsewhere, false);
+  assert.equal(rows.find(row => row.id === "session:paused").sessionPaused, true);
+  assert.equal(rows.some(row => row.id === "session:external" || row.id === "session:desktop"), false);
+  const exited = projectSessionRows(tabs, running.map(session => ({ ...session, running: false })), {}, undefined, new Map());
+  assert.equal(exited.some(row => row.sessionRunningElsewhere), false);
+  assert.equal(exited.some(row => row.sessionClaudeDesktop), false);
 });
 test("default activity, stable clicks and terminal attachment", () => {
   const baseline = new Map();
@@ -425,10 +433,11 @@ test("exiting Claude in a shell does not flash unmatched sessions into the sideb
   assert.equal(s4.exiting.length, 0);
   assert.deepEqual(keys(projectSessionRows(afterExitTwo, running.slice(2), {}, [], new Map(), links, s4.exiting)), ["a", "b", "c"]);
 
-  // If a session truly remains running externally past the grace window, it becomes visible.
+  // Even after the grace window or after wake from sleep with stale /cli/sessions,
+  // unlinked running sessions never burst extra rows into the sidebar.
   const sExpired = reconcileExitingShells(s1, afterExitOne, running, links, "conn-1", 7201, 6000);
   assert.equal(sExpired.exiting.length, 0);
-  assert.equal(projectSessionRows(afterExitOne, running, {}, [], new Map(), links, sExpired.exiting).length, 6);
+  assert.deepEqual(keys(projectSessionRows(afterExitOne, running, {}, [], new Map(), links)), ["a", "b", "c"]);
 
   // Changing connection discards any prior exiting state.
   const sSwitched = reconcileExitingShells(s1, afterExitOne, running, links, "conn-2", 1300, 6000);

@@ -61,56 +61,45 @@ export function previewSessionRows(rows, active, showAll, limit = SESSION_PREVIE
   return showAll ? rows : rows.filter((row, index) => index < limit || (active && row.id === active));
 }
 
-export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline, shellLinks, exitingShells) {
+export function projectSessionRows(tabs, sessions, saved, manualOrder, baseline, shellLinks) {
   // Index catalog lookups once. Large projects otherwise rescan every session
   // for each tab, row, and manual rank. Maps keep the first match, preserving
   // the find()/indexOf() semantics used before.
   const sessionsByID = new Map();
   for (const session of sessions) if (!sessionsByID.has(session.id)) sessionsByID.set(session.id, session);
-  const live = tabs.filter(tab => !tab.closed || !sessionsByID.has(tab.cli_session_id));
+  const live = tabs.filter(tab => {
+    if (!tab.closed) return true;
+    const session = sessionsByID.get(tab.cli_session_id);
+    return !session || (session.running && !session.paused);
+  });
   const liveBySession = new Map();
-  for (const tab of live) if (!liveBySession.has(tab.cli_session_id)) liveBySession.set(tab.cli_session_id, tab);
+  for (const tab of live) {
+    if (!tab.closed && tab.cli_session_id && !liveBySession.has(tab.cli_session_id)) {
+      liveBySession.set(tab.cli_session_id, tab);
+    }
+  }
   const linked = new Map();
-  const exitingLinked = new Set(exitingShells?.map(entry => entry.linkedSessionId).filter(Boolean));
   const unlinked = [...sessionsByID.values()].filter(session => {
     const shellID = shellLinks?.get(session.id);
-    if (!shellID || liveBySession.has(session.id)) {
-      if (!liveBySession.has(session.id) && exitingLinked.has(session.id) &&
-          session.running && !session.paused && !session.claude_desktop) return false;
-      return true;
-    }
+    if (!shellID || liveBySession.has(session.id)) return true;
     linked.set(shellID, session);
     return false;
   });
-  // An ordinary shell and its running transcript have different IDs. When
-  // history is truncated, keep the actionable terminal instead of asking the
-  // user to choose among unrelated shells. Never infer ownership from order.
-  const unmatchedShells = new Map();
-  for (const tab of live) {
-    if (tab.terminalKind !== "shell" || !tab.claudeActive || tab.closed || tab.cli_session_id || linked.has(tab.id)) continue;
-    unmatchedShells.set(tab.workspace, (unmatchedShells.get(tab.workspace) || 0) + 1);
-  }
-  for (const entry of exitingShells || []) {
-    if (entry.linkedSessionId) continue;
-    unmatchedShells.set(entry.workspace, (unmatchedShells.get(entry.workspace) || 0) + 1);
-  }
-  // If there are more transcripts than local Claude shells, some must be
-  // external. Keep them visible until an unambiguous link is available.
-  const unresolved = session => session.running && !session.paused && !session.claude_desktop && !liveBySession.has(session.id);
-  const unmatchedSessions = new Map();
-  for (const session of unlinked) {
-    if (!unresolved(session)) continue;
-    unmatchedSessions.set(session.workspace, (unmatchedSessions.get(session.workspace) || 0) + 1);
-  }
-  const standalone = unlinked.filter(session => !unresolved(session) ||
-    unmatchedSessions.get(session.workspace) > (unmatchedShells.get(session.workspace) || 0));
+  // Never synthesize standalone rows for unlinked/external running sessions
+  // (such as stale wake snapshots or background Claude scans). Keep only rows
+  // backed by a real terminal tab, explicitly paused resumable sessions, or
+  // non-running history rows passed directly.
+  const standalone = unlinked.filter(session =>
+    liveBySession.has(session.id) || session.paused || !session.running,
+  );
+  const shownSessions = new Set(standalone.map(session => session.id));
   const rows = [
     ...standalone.map(session => liveBySession.get(session.id) || ({
       id: `session:${session.id}`, kind: "terminal", workspace: session.workspace,
       title: session.title, cli_session_id: session.id, historySession: session,
       claudeAccountNumber: session.claudeAccountNumber,
     })),
-    ...live.filter(tab => !sessionsByID.has(tab.cli_session_id)),
+    ...live.filter(tab => !shownSessions.has(tab.cli_session_id)),
   ].map(tab => {
     const linkedSession = tab.claudeActive === false ? undefined : linked.get(tab.id);
     const session = sessionsByID.get(tab.cli_session_id) || linkedSession;
