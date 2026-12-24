@@ -231,6 +231,8 @@
 }
 .settings-page .settings-content .settings-row > label {
   flex: none;
+  align-self: center;
+  margin: 0;
 }
 .settings-page .settings-card .settings-row > input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]) {
   flex: 1 1 12rem;

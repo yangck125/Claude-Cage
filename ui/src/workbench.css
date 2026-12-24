@@ -259,7 +259,7 @@
 .environment-trigger .status-dot { position: absolute; top: 4px; inset-inline-end: 2px; }
 .environment-trigger .status-dot:is(.unknown,.closed) { background: var(--warning); }
 .modal-scrim.anchored-modal-scrim:has(.environment-panel) { background: transparent; }
-.anchored-modal-scrim .modal:has(.environment-panel) { width: min(328px, calc(100vw - 16px)); border-radius: 13px; }
+.anchored-modal-scrim .modal:has(.environment-panel) { width: min(360px, calc(100vw - 16px)); border-radius: 13px; }
 .environment-panel { padding: 0 7px 6px; overflow-y: auto; font-size: .9rem; }
 .environment-panel button {
   min-height: 32px;
@@ -273,9 +273,10 @@
 }
 .environment-panel button:enabled:hover { background: var(--hover); }
 .environment-panel small, .environment-panel .status-clock { font-size: .85em; color: var(--muted); }
-.environment-row { display: flex; width: 100%; text-align: start; justify-content: flex-start; }
+.environment-row { display: flex; align-items: center; width: 100%; text-align: start; justify-content: flex-start; }
 .environment-row > svg { flex: none; color: var(--muted); }
-.environment-row > span { overflow-wrap: anywhere; white-space: normal; }
+.environment-row > :is(strong, span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.environment-row > small { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .environment-row > :is(small,time) { margin-inline-start: auto; }
 .environment-metrics, .environment-actions, .environment-panel .audio-controls {
   display: flex;
