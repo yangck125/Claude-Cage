@@ -475,7 +475,6 @@ export function WorkspaceSidebar({
         {(plugins || onTailscale) && (
           <>
             <div className="sidebar-nav-divider" aria-hidden="true" />
-            {plugins && <HostPluginsNav open={plugins.open} onOpen={plugins.onOpen} />}
             {onTailscale && <button className={`sidebar-link ${tailscaleOpen ? "selected" : ""}`} aria-current={tailscaleOpen ? "page" : undefined} onClick={onTailscale} aria-label={tr("打开 Tailscale")}><Network size={17} />Tailscale</button>}
             {plugins?.pages?.length > 0 && (
               <PluginPagesNav
@@ -488,6 +487,7 @@ export function WorkspaceSidebar({
                 onDesktopStop={plugins.onDesktopStop}
               />
             )}
+            {plugins && <HostPluginsNav open={plugins.open} onOpen={plugins.onOpen} />}
           </>
         )}
         </SidebarTools>
