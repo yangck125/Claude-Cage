@@ -125,16 +125,6 @@
 .plugin-row { position: relative; border-radius: 8px; transition: background-color var(--duration-fast) var(--ease-out); }
 .plugin-row:hover { background: var(--hover); }
 .plugin-row.selected { background: var(--selected); }
-.plugin-row.selected::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 2px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--accent);
-}
 .plugin-row.off .plugin-icon { filter: grayscale(1); opacity: 0.5; }
 .plugin-row.off .plugin-row-title strong, .plugin-row.off .plugin-row-description { opacity: 0.6; }
 .plugin-row-main {
