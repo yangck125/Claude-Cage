@@ -60,7 +60,9 @@ function SidebarTools({ storageKey, children }) {
     <button type="button" className="sidebar-link sidebar-tools-toggle" aria-expanded={expanded} onClick={toggle}>
       <LayoutGrid size={16} />{tr("工具")}<ChevronDown size={13} />
     </button>
-    {expanded && children}
+    <div className={`sidebar-tools-body ${expanded ? "expanded" : ""}`} inert={!expanded}>
+      <div className="sidebar-tools-list">{children}</div>
+    </div>
   </>;
 }
 
