@@ -33,7 +33,7 @@
   border-radius: 12px;
   font-size: 13px;
   line-height: 1.75;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .settings-content .proxy-help h4 {
   margin: 0 0 8px;
@@ -85,7 +85,7 @@
 .proxy-node small,
 .proxy-connection small {
   display: block;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-summary > div > span {
   font-size: 12px;
@@ -160,7 +160,7 @@
   font-size: 12px;
 }
 .proxy-toolbar .inline-select {
-  max-width: 150px;
+  max-width: 200px;
 }
 .proxy-toolbar .proxy-search {
   display: flex;
@@ -403,7 +403,7 @@ button.proxy-region-select-btn.is-selected:hover:not(:disabled) {
 }
 .proxy-node-choice > span:last-child {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-node-choice strong {
   font-size: 13px;
@@ -453,7 +453,7 @@ button.proxy-region-select-btn.is-selected:hover:not(:disabled) {
   font-size: 13px;
   font-weight: 560;
   color: var(--strong);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.35;
 }
 .proxy-node-info small {
@@ -636,7 +636,7 @@ button.proxy-delay-btn:disabled {
 .proxy-source > div:first-child {
   flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-source strong {
   font-size: 13px;
@@ -746,7 +746,7 @@ button.proxy-delay-btn:disabled {
   display: block;
   font-size: 13px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-yaml-file > span {
   display: block;
@@ -856,7 +856,7 @@ button.proxy-delay-btn:disabled {
   border-bottom: 1px solid var(--line);
   font-size: 12px;
   gap: 12px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-diagnostics {
   padding: 12px;
@@ -865,7 +865,7 @@ button.proxy-delay-btn:disabled {
   font-size: 12px;
   line-height: 1.8;
   margin-bottom: 18px;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-progress,
 .proxy-notice {
@@ -907,7 +907,7 @@ button.proxy-delay-btn:disabled {
     align-items: flex-start;
   }
   .proxy-toolbar .inline-select {
-    max-width: 120px;
+    max-width: 170px;
   }
 }
 
@@ -1097,7 +1097,7 @@ button.proxy-delay-btn:disabled {
   font-size: 12px;
   line-height: 1.6;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .proxy-route-preview svg {
   flex: none;

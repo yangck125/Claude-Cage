@@ -10,7 +10,7 @@
 .device-reset-current { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--chrome); margin: 12px 0; font-size: 13px; }
 .device-reset-current div { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
 .device-reset-current span { color: var(--muted); white-space: nowrap; }
-.device-reset-current strong { overflow-wrap: anywhere; text-align: right; color: var(--strong); }
+.device-reset-current strong { overflow-wrap: break-word; text-align: right; color: var(--strong); }
 .environment-device-reset label.device-reset-irreversible { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; padding: 13px 14px; border: 1px solid var(--border); border-radius: 10px; margin: 12px 0; }
 .environment-device-reset label.device-reset-irreversible > input { flex: 0 0 auto; width: auto; margin-top: 3px; }
 .environment-device-reset label.device-reset-irreversible small { display: block; color: var(--muted); font-size: 12px; margin-top: 4px; font-weight: 400; }

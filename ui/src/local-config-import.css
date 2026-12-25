@@ -11,12 +11,12 @@
 .local-config-import [role="status"], .local-config-import button { display: flex; align-items: center; gap: 6px; }
 .local-config-list { list-style: none; padding: 0; margin: 12px 0 0; }
 .local-config-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line-subtle); }
-.local-config-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.local-config-list li > div { min-width: 0; overflow-wrap: break-word; }
 .local-config-list strong { color: var(--strong); font-weight: 560; font-size: 13px; }
 .local-config-list li p { margin: 4px 0 0; font-size: 12px; }
 .local-config-list li > button { flex-shrink: 0; }
 .local-config-note { font-size: 12px; color: var(--muted); }
-.local-config-error { color: var(--danger); overflow-wrap: anywhere; }
+.local-config-error { color: var(--danger); overflow-wrap: break-word; }
 .local-config-warning { color: var(--ink); }
 @media(max-width: 560px) {
   .local-config-import { padding: 14px; }

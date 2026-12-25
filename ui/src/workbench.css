@@ -24,7 +24,7 @@
     color: var(--muted);
   }
   & .sidebar-top .ssh-navigation {
-    margin-inline: auto 0;
+    margin-inline: 0 auto;
   }
   &:has(.terminal-strip):not(:has(> :is(.local-background, .client-error))) {
     padding-top: 0;
@@ -156,7 +156,7 @@
   overflow: hidden;
   font-size: 1.14rem;
   line-height: 1.35;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-wrap: balance;
 }
 .compact-alert .modal-body { padding: 7px 8px 20px; }
@@ -165,7 +165,7 @@
   font-size: .92rem;
   line-height: 1.55;
   word-break: keep-all;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-wrap: balance;
 }
 .compact-alert .modal-footer {
@@ -182,7 +182,7 @@
   font-weight: 520;
   border: 0;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   box-shadow: none;
 }
 .compact-alert .modal-footer button:not(.primary) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
@@ -251,7 +251,7 @@
   gap: 10px;
   padding: 7px 12px;
   font-size: .86rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .workbench-notice .error { color: var(--danger); }
 .workbench-notice .text-button { flex: none; }
@@ -390,7 +390,7 @@
 .workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; transition: padding 180ms var(--ease-out); }
 .workbench-shell .sidebar-brand { font-size: .97rem; gap: 7px; font-weight: 580; }
 .workbench-shell .sidebar-brand span {
-  max-width: 72px;
+  max-width: 140px;
   overflow: hidden;
   white-space: nowrap;
   opacity: 1;

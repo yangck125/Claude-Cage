@@ -230,7 +230,7 @@
   font-size: 0.82rem;
 }
 .claude-profile-command { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; margin: 8px 0 0; }
-.claude-profile-command code, .claude-account-details dd { color: var(--ink); overflow-wrap: anywhere; }
+.claude-profile-command code, .claude-account-details dd { color: var(--ink); overflow-wrap: break-word; }
 .claude-account-details { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 8px 18px; margin: 0; }
 .claude-account-details > div { min-width: 0; max-width: 100%; }
 .claude-account-details dd { margin: 2px 0 0; }
@@ -387,7 +387,7 @@
   font-weight: 560;
 }
 .claude-profile-plan {
-  max-width: 7em;
+  max-width: 12em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -471,7 +471,7 @@
   grid-template-columns: auto minmax(2rem, 1fr) auto minmax(3.4ch, auto) minmax(9.5em, auto);
 }
 .claude-quota-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.claude-quota-history { grid-column: 2 / -1; min-width: 0; color: var(--muted); font-size: 0.76rem; overflow-wrap: anywhere; }
+.claude-quota-history { grid-column: 2 / -1; min-width: 0; color: var(--muted); font-size: 0.76rem; overflow-wrap: break-word; }
 .claude-quota-period { grid-column: 1; color: var(--ink); font: 600 0.84rem/1.45 var(--code-font-family); }
 .claude-quota-row progress, .claude-quota-unknown {
   grid-column: 2;
@@ -583,7 +583,7 @@
   .claude-profile-config { grid-template-columns: 1fr; }
 }
 .claude-profile .field-help { margin: 7px 0; }
-.claude-profile-notice { overflow-wrap: anywhere; }
+.claude-profile-notice { overflow-wrap: break-word; }
 .claude-profile-empty { text-align: center; border: 1px dashed var(--line); border-radius: 12px; padding: 28px 10px; }
 .claude-profile-empty img { width: 42px; }
 .claude-profile-empty p { margin: 6px 0; font-weight: 550; }
@@ -649,7 +649,7 @@
   font-size: .84rem;
   margin: 7px 0;
 }
-.claude-rebind { overflow-wrap: anywhere; }
+.claude-rebind { overflow-wrap: break-word; }
 .claude-rebind dl {
   display: grid;
   grid-template-columns: fit-content(32%) minmax(0, 1fr);
