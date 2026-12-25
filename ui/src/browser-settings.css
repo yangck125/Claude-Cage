@@ -17,7 +17,7 @@
 .browser-settings-section { min-width: 0; margin-bottom: 36px; animation: browser-settings-enter 140ms ease-out; }
 .browser-settings-section h2 { font-size: 1.5rem; font-weight: 600; margin: 0 0 12px; letter-spacing: -.025em; }
 .browser-settings-section h3 { font-size: 1rem; margin: 0; font-weight: 600; }
-.browser-settings-section p { margin: 9px 0 16px; color: var(--muted); line-height: 1.65; overflow-wrap: anywhere; }
+.browser-settings-section p { margin: 9px 0 16px; color: var(--muted); line-height: 1.65; overflow-wrap: break-word; }
 .browser-setting-form { margin-top: 28px; display: grid; gap: 12px; }
 .browser-setting-field { display: grid; gap: 10px; min-width: 0; font-weight: 600; }
 .browser-setting-field input, .browser-setting-field .inline-select { width: 100%; min-width: 0; font-weight: 400; }
@@ -35,7 +35,7 @@
 .browser-settings-links button { color: var(--strong); }
 .browser-settings-no-results { padding: 28px 0; }
 .browser-setting-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 20px 0 12px; }
-.browser-setting-heading > div { min-width: 0; overflow-wrap: anywhere; }
+.browser-setting-heading > div { min-width: 0; overflow-wrap: break-word; }
 .browser-settings-section .browser-cookies { margin: 0; font-size: 1rem; border: 0; border-radius: 0; padding: 0; }
 .browser-settings-section .cookie-list { max-height: 300px; }
 .browser-settings-section .cookie-toolbar { gap: 8px; }
@@ -47,16 +47,16 @@
 .extension-enable input, .extension-import-row input { accent-color: var(--focus); width: 16px; height: 16px; flex: none; }
 .extension-permissions { margin: 12px 0; color: var(--muted); }
 .extension-permissions summary { cursor: pointer; color: var(--strong); padding: 4px 0; }
-.extension-permissions ul { margin: 8px 0; padding-left: 22px; max-height: 180px; overflow: auto; overflow-wrap: anywhere; line-height: 1.6; }
+.extension-permissions ul { margin: 8px 0; padding-left: 22px; max-height: 180px; overflow: auto; overflow-wrap: break-word; line-height: 1.6; }
 .extension-item-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.extension-item-footer > span { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
+.extension-item-footer > span { font-size: .85rem; color: var(--muted); overflow-wrap: break-word; }
 .extension-empty { display: grid; justify-items: start; gap: 12px; padding: 24px 0 12px; color: var(--muted); }
 .extension-empty strong { color: var(--strong); font-size: 1.15rem; }
 .extension-empty p { margin: 0; }
 .extension-import .browser-setting-heading { margin-top: 0; }
 .extension-import-actions { justify-content: space-between; margin: 18px 0; }
 .extension-import-row { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }
-.extension-import-row > label { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; overflow-wrap: anywhere; }
+.extension-import-row > label { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; overflow-wrap: break-word; }
 .extension-import-row > label > span { color: var(--muted); }
 .extension-import-row p { margin-bottom: 8px; }
 @keyframes browser-settings-enter { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }

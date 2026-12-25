@@ -8,5 +8,5 @@
 }
 .guest-system-picker > span:first-child { color: var(--muted); }
 .guest-install-fields { grid-column: 1 / -1; display: grid; gap: 9px; min-width: 0; }
-.guest-install-fields small { color: var(--muted); overflow-wrap: anywhere; }
+.guest-install-fields small { color: var(--muted); overflow-wrap: break-word; }
 .guest-install-fields button { justify-self: start; }

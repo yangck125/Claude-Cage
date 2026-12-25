@@ -231,7 +231,7 @@
 .plugin-banner.problem { border-color: color-mix(in srgb, var(--danger) 30%, var(--line)); background: color-mix(in srgb, var(--danger) 6%, var(--paper)); }
 .plugin-banner.problem > svg { color: var(--danger); }
 .plugin-banner strong { display: block; color: var(--strong); }
-.plugin-banner p { margin: 4px 0 0; overflow-wrap: anywhere; font-size: 0.9286rem; }
+.plugin-banner p { margin: 4px 0 0; overflow-wrap: break-word; font-size: 0.9286rem; }
 
 .plugin-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); }
 .plugin-tabs button {
@@ -259,7 +259,7 @@
 .plugin-tool-list li, .plugin-permission-list li { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 .plugin-tool-icon, .plugin-permission-list li > span { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; background: var(--chrome); color: var(--ink); }
 .plugin-tool-list li > div, .plugin-permission-list li > div { min-width: 0; }
-.plugin-tool-list code { color: var(--strong); font-size: 0.9643rem; font-weight: 600; overflow-wrap: anywhere; }
+.plugin-tool-list code { color: var(--strong); font-size: 0.9643rem; font-weight: 600; overflow-wrap: break-word; }
 .plugin-permission-list strong { color: var(--strong); font-size: 0.9643rem; }
 .plugin-tool-list p, .plugin-permission-list p { margin: 4px 0 0; color: var(--muted); font-size: 0.9286rem; line-height: 1.6; }
 
@@ -267,14 +267,14 @@
 .plugin-page-aside h3 { margin: 0; color: var(--strong); font-size: 0.9286rem; font-weight: 600; }
 .plugin-page-aside h3:not(:first-child) { margin-top: 14px; }
 .plugin-page-aside dl { display: grid; gap: 10px; margin: 0; }
-.plugin-page-aside dl > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 0.9286rem; line-height: 1.5; }
+.plugin-page-aside dl > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: baseline; font-size: 0.9286rem; line-height: 1.5; }
 .plugin-page-aside dt { color: var(--muted); }
-.plugin-page-aside dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.plugin-page-aside dd { margin: 0; color: var(--ink); overflow-wrap: break-word; }
 .plugin-page-aside .plugin-copy-field { flex-direction: column; align-items: stretch; }
 .plugin-page-aside .plugin-copy-field button { height: 32px; min-height: 32px; }
 
 .plugin-copy-field { display: flex; gap: 10px; align-items: center; min-width: 0; }
-.plugin-copy-field code { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); color: var(--ink); font-size: 0.8571rem; line-height: 1.5; overflow-wrap: anywhere; user-select: text; }
+.plugin-copy-field code { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--chrome); color: var(--ink); font-size: 0.8571rem; line-height: 1.5; overflow-wrap: break-word; user-select: text; }
 .plugin-copy-field button { flex: none; }
 
 .plugin-breadcrumb { align-self: flex-start; height: 28px !important; min-height: 28px !important; margin: -12px 0 -8px -8px; padding: 0 8px !important; border: 0; background: transparent; color: var(--muted); font-size: 0.8929rem; }
@@ -303,7 +303,7 @@
 .plugin-card-text .plugin-row-title strong { font-size: 1rem; }
 .plugin-byline-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .plugin-byline-row .plugin-byline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plugin-byline { min-width: 0; color: var(--muted); font-size: 0.8571rem; overflow-wrap: anywhere; }
+.plugin-byline { min-width: 0; color: var(--muted); font-size: 0.8571rem; overflow-wrap: break-word; }
 .plugin-downloads { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 0.8214rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plugin-downloads svg { flex: none; opacity: 0.85; }
 .plugin-hero-meta .plugin-downloads { font-size: 0.9286rem; }
@@ -357,7 +357,7 @@
 
 .plugin-folder-list { display: grid; gap: 8px; }
 .plugin-folder-list li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: var(--chrome); color: var(--muted); }
-.plugin-folder-list code { min-width: 0; color: var(--ink); font-size: 0.8571rem; overflow-wrap: anywhere; user-select: text; }
+.plugin-folder-list code { min-width: 0; color: var(--ink); font-size: 0.8571rem; overflow-wrap: break-word; user-select: text; }
 
 @container (max-width: 760px) {
   .plugin-page, .plugin-settings, .plugin-market { padding: 24px 20px 36px; }
@@ -431,7 +431,7 @@ p.plugin-grants-empty { margin-top: 10px; }
 .plugin-setting > label { display: flex; gap: 8px; align-items: baseline; }
 .plugin-setting > label strong { color: var(--strong); font-size: 0.9643rem; }
 .plugin-setting > label em { font-style: normal; color: var(--muted); font-size: 0.8125rem; }
-.plugin-setting > p { margin: 0; color: var(--muted); font-size: 0.9286rem; line-height: 1.6; overflow-wrap: anywhere; }
+.plugin-setting > p { margin: 0; color: var(--muted); font-size: 0.9286rem; line-height: 1.6; overflow-wrap: break-word; }
 .plugin-setting input[type="text"], .plugin-setting input[type="password"], .plugin-setting .inline-select-trigger {
   width: 100%;
   min-width: 0;

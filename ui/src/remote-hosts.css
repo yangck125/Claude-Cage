@@ -28,7 +28,7 @@
 .ssh-start { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: auto; padding: 20px; background: var(--paper); }
 .ssh-start > .ssh-retry { flex: none; width: min(100%, 340px); margin: auto; }
 .ssh-retry header { display: flex; align-items: center; gap: 14px; color: var(--muted); }
-.ssh-retry header div { min-width: 0; overflow-wrap: anywhere; }
+.ssh-retry header div { min-width: 0; overflow-wrap: break-word; }
 .ssh-retry h1 { color: var(--strong); font-size: 1.4rem; margin: 0 0 3px; }
 .ssh-retry small { font-size: .94rem; }
 .ssh-retry p { display: flex; align-items: center; gap: 8px; color: var(--muted); line-height: 1.5; margin: 20px 0; }
@@ -188,9 +188,9 @@
 .ssh-config-import li { overflow-wrap:anywhere; margin-bottom:6px; }
 .remote-directory-picker { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 8px; }
 .remote-directory-heading { display: flex; align-items: start; gap: 12px; }
-.remote-directory-heading strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.remote-directory-heading strong { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .remote-directory-list { display: grid; gap: 8px; max-height: 240px; overflow: auto; }
-.remote-directory-list button { justify-content: flex-start; text-align: left; overflow-wrap: anywhere; }
+.remote-directory-list button { justify-content: flex-start; text-align: left; overflow-wrap: break-word; }
 
 @media(max-width:640px) {
   .client-toolbar, .local-background { padding:6px 10px; }
