@@ -1245,16 +1245,26 @@ function App() {
       const remaining = tab.id === active ? other.id : active;
       setLayout({ active: remaining });
       await select(remaining);
-    } else if (active === tab.id && !terminalGroups.some(tree => containsPane(tree, tab.id))) {
-      const group = displayTabs.filter((item) =>
-        tab.kind === "terminal"
-          ? item.kind === "terminal" && item.workspace === tab.workspace
-          : item.kind !== "terminal",
-      );
-      const at = group.findIndex((item) => item.id === tab.id);
-      const next = group[at + 1] || group[at - 1];
-      if (next) await select(next.id);
-      else setActive("");
+    } else if (active === tab.id) {
+      const splitGroup = terminalGroups.find(tree => containsPane(tree, tab.id));
+      const remaining = splitGroup
+        ? new Set(tabs.filter(item => item.kind === "terminal" && !item.incognito && item.id !== tab.id).map(item => item.id))
+        : null;
+      const neighbor = splitGroup ? adjacentTerminal(splitGroup, tab.id, remaining) : "";
+      if (neighbor) {
+        setLayout({ active: neighbor });
+        await select(neighbor);
+      } else {
+        const group = displayTabs.filter((item) =>
+          tab.kind === "terminal"
+            ? item.kind === "terminal" && item.workspace === tab.workspace
+            : item.kind !== "terminal",
+        );
+        const at = group.findIndex((item) => item.id === tab.id);
+        const next = group[at + 1] || group[at - 1];
+        if (next) await select(next.id);
+        else setActive("");
+      }
     }
   };
   // Closes only tabs whose process has ended. The host re-checks each one and

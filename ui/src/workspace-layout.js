@@ -37,13 +37,24 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
     catch { return { active: "" }; }
   });
   const [terminalState, setTerminalState] = useState(createTerminalLayoutState);
-  const active = layout.active;
   const { groups: rawGroups, restored, canEdit, canReconcile, canPersist } = terminalLayoutView(terminalState, scope, tabsScope);
   const terminalKey = [...terminalPaneIDs(tabs)].sort().join("\n");
   const available = useMemo(() => new Set(terminalKey ? terminalKey.split("\n") : []), [terminalKey]);
   // Never render panes absent from this window, but retain unknown IDs in the
   // persisted tree: a different window may have a newer terminal catalog.
-  const terminalGroups = useMemo(()=>reconcileSplits(rawGroups,available),[rawGroups,available]);
+  const reconciled = useMemo(
+    () => (canReconcile ? reconcileTerminalLayout(rawGroups, available, layout) : null),
+    [canReconcile, rawGroups, available, layout],
+  );
+  const terminalGroups = useMemo(
+    () => (reconciled ? reconciled.groups : reconcileSplits(rawGroups, available)),
+    [reconciled, rawGroups, available],
+  );
+  const effectiveLayout = useMemo(
+    () => (reconciled?.neighbor ? { active: reconciled.neighbor } : layout),
+    [reconciled?.neighbor, layout],
+  );
+  const active = effectiveLayout.active;
   const ownership = useRef(null);
   if (ownership.current?.scope !== scope) ownership.current = { scope, saving:false, known:null, hydrated:false, lastAvailable:null };
   const visit = ownership.current;
@@ -53,8 +64,8 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
     setTerminalState(previous => ownership.current === visit
       ? changeTerminalLayoutState(previous, scope, update, tabsScope, force) : previous);
   }, [scope, tabsScope, visit]);
-  const layoutRef = useRef(layout), activeRef = useRef(active), terminalGroupsRef = useRef(terminalGroups);
-  layoutRef.current = layout;
+  const layoutRef = useRef(effectiveLayout), activeRef = useRef(active), terminalGroupsRef = useRef(terminalGroups);
+  layoutRef.current = effectiveLayout;
   activeRef.current = active;
   terminalGroupsRef.current = terminalGroups;
   const setActive = useCallback(id => setLayout(previous => focusTab(previous, id)), []);
@@ -113,11 +124,10 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
       const closed = new Set([...previousIDs].filter(id=>!available.has(id)));
       if (closed.size) setTerminalGroups(previous=>removeTerminalPanes(previous,closed),true);
     }
-    if (canReconcile) {
-      const next = reconcileTerminalLayout(rawGroups,available,layout);
-      if (next.neighbor) setLayout(previous => previous.active === active ? { active: next.neighbor } : previous);
+    if (reconciled?.neighbor) {
+      setLayout(previous => previous.active === layout.active ? { active: reconciled.neighbor } : previous);
     }
-  }, [available, rawGroups, layout, active, canEdit, canReconcile, restored, setTerminalGroups, visit]);
+  }, [available, rawGroups, layout, reconciled, canEdit, restored, setTerminalGroups, visit]);
 
   useEffect(() => {
     const batch = terminalState.pending;
@@ -144,7 +154,7 @@ export function useWorkspaceLayout({ tabs, scope, tabsScope, ready }) {
     });
   }, [canPersist, scope, groupsKey, terminalState.pending, visit]);
 
-  return { layout, active, setLayout, setActive, layoutRef, activeRef, terminalGroups,
+  return { layout: effectiveLayout, active, setLayout, setActive, layoutRef, activeRef, terminalGroups,
     setTerminalGroups, terminalGroupsRef, rememberActive, canEditTerminalLayout: canEdit,
     layoutStorageError:terminalState.scope===scope && terminalState.storageError, retryLayoutStorage:reload };
 }
