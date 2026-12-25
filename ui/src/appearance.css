@@ -577,7 +577,7 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   font: 0.786rem var(--code-font-family);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   margin-top: 8px;
 }
 .theme-terminal-preview i {

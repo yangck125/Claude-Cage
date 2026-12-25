@@ -34,7 +34,7 @@
 .initialization .environment-storage label { display: grid; gap: 8px; margin: 16px 0 10px; }
 .initialization .environment-storage input { width: 100%; box-sizing: border-box; min-height: 40px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--input); color: var(--ink); font: inherit; }
 .initialization .setting-summary-row { display: flex; gap: 12px; flex-wrap: wrap; font-size: 14px; }
-.initialization .setting-summary-row strong { font-weight: 500; overflow-wrap: anywhere; }
+.initialization .setting-summary-row strong { font-weight: 500; overflow-wrap: break-word; }
 .initialization .proxy-manager { margin: 0; }
 .initialization-actions { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding-top: 24px; margin-top: 28px; border-top: 1px solid var(--line); flex-wrap: wrap; }
 .initialization-actions button { min-height: 40px; }
@@ -46,10 +46,10 @@
 .initialization button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .initialization-support { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px; color: var(--muted); }
 .initialization .settings-group { margin-top: 22px; }
-.initialization-notice { padding: 16px; margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.initialization-notice { padding: 16px; margin: 16px 0; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: break-word; }
 .initialization-notice h2 { font-size: 17px; margin: 0 0 8px; }
 .initialization-notice button { margin-top: 10px; margin-inline-end: 10px; }
-.initialization-notice pre, .initialization .job-log { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.initialization-notice pre, .initialization .job-log { white-space: pre-wrap; overflow-wrap: break-word; font-size: 13px; }
 .initialization-operation { padding: 24px; background: var(--chrome); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-xs); }
 .initialization-operation p { margin: 8px 0 16px; }
 .initialization-recovery { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
@@ -136,7 +136,7 @@
 }
 .initialization-egress { margin-top: 20px; }
 .initialization-egress .egress-interface-row { flex: 1; min-width: 0; justify-content: space-between; }
-.initialization-egress .settings-row-copy { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.initialization-egress .settings-row-copy { display: grid; min-width: 0; overflow-wrap: break-word; }
 .initialization-egress .settings-row-control { width: min(52%, 240px); flex: none; }
 .initialization-egress .inline-select { width: 100%; }
 .initialization-dns {

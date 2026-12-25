@@ -95,7 +95,7 @@
 .bookmark-open small { color: var(--muted); font-size: 12px; }
 .phone-bookmarks .icon-button { color:var(--muted); }
 
-.remote-home-note { flex: none; padding: 7px 12px; background: var(--soft); color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.remote-home-note { flex: none; padding: 7px 12px; background: var(--soft); color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: break-word; }
 .phone-history-search {
   display: flex;
   align-items: center;

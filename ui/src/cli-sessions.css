@@ -5,7 +5,7 @@
 }
 .sidebar-session > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sidebar-session > svg { flex: none; color: var(--muted); }
-.sidebar-session-open-error { margin: 2px 8px 10px; color: var(--muted); font-size: .8571rem; line-height: 1.5; overflow-wrap: anywhere; }
+.sidebar-session-open-error { margin: 2px 8px 10px; color: var(--muted); font-size: .8571rem; line-height: 1.5; overflow-wrap: break-word; }
 .settings-content.settings-content--archives { padding: 32px clamp(24px, 4vw, 64px); }
 .archived-sessions { display: grid; gap: 28px; min-width: 0; width: 100%; max-width: 1120px; margin-inline: auto; }
 .archived-sessions :is(h2,h3,h4,p) { margin: 0; }
@@ -48,8 +48,8 @@
 .archived-session + .archived-session { border-top: 1px solid var(--line); }
 .archived-session-row { display: flex; align-items: center; gap: 16px; min-height: 42px; }
 .archived-session-title { min-width: 0; flex: 1; display: grid; gap: 5px; }
-.archived-sessions .archived-session-title h4 { margin: 0; font-size: 15px; font-weight: 550; overflow-wrap: anywhere; line-height: 1.5; }
-.archived-session-title time, .archive-note { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; line-height: 1.5; }
+.archived-sessions .archived-session-title h4 { margin: 0; font-size: 15px; font-weight: 550; overflow-wrap: break-word; line-height: 1.5; }
+.archived-session-title time, .archive-note { color: var(--muted); font-size: 13px; overflow-wrap: break-word; line-height: 1.5; }
 .archived-session-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex: none; }
 .archive-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); }
 .archive-icon-button:hover { background: var(--hover, var(--soft)); color: var(--danger, var(--error)); }
