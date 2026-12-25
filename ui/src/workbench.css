@@ -484,6 +484,9 @@
   overflow: hidden;
 }
 .sidebar-tools-list > :first-child { margin-top: 1px; }
+.workbench-shell .sidebar-navigation .sidebar-tools-list .sidebar-link {
+  padding-inline-start: 19px;
+}
 .workbench-shell .status-dot.open { width: 6px; height: 6px; box-shadow: none; }
 .workbench-shell .sidebar-scroll { margin-inline-end: -8px; padding-inline-end: 8px; }
 .workbench-shell .sidebar-section-heading { height: 27px; font-size: .77rem; letter-spacing: 0; font-weight: 520; color: var(--quiet); }
@@ -673,6 +676,7 @@
 }
 .workbench-shell[data-narrow-sidebar] .project-disclosure,
 .workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-link { padding-inline: 4px; gap: 5px; }
+.workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-tools-list .sidebar-link { padding-inline-start: 11px; }
 .workbench-shell[data-narrow-sidebar] .sidebar-tab > button[role="tab"] { padding-inline: 5px 23px; gap: 5px; }
 .workbench-shell[data-narrow-sidebar] .sidebar-tab:has(.claude-activity) > button[role="tab"] { padding-inline: 5px 6px; gap: 5px; }
 .workbench-shell[data-narrow-sidebar] .sidebar-tab .claude-activity { gap: 4px; }
