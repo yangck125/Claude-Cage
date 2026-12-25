@@ -732,7 +732,7 @@ function Environment({ context, refresh, children }) {
           </main>
         ) : showHosts && (
           <HostPicker ready={ready} anchor={pickerAnchor.current} actions={hostActions} refresh={refreshButton}
-            onClose={busy || verifying ? undefined : closeSidebar}>
+            onClose={(busy && busy !== "refresh-hosts") || verifying ? undefined : closeSidebar}>
             <div className="ssh-sidebar-body">
               {hosts.map((item) => {
                 const isSelected = selected === item.id;
