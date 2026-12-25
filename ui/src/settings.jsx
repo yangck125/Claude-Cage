@@ -1,8 +1,6 @@
 import { EgressInterfaceRow } from "./egress-interface";
 import { DNSPreset, SettingsDNSCheck } from "./dns-preset";
-import { MobilePairSettings } from "./mobile-pair-settings";
 import { ArchivedSessions } from "./cli-sessions";
-import { Smartphone } from "lucide-react";
 import { PasswordVaultSettings } from "./password-vault";
 import { KeyRound } from "lucide-react";
 import { InlineSelect } from "./inline-select";
@@ -99,7 +97,6 @@ const sectionGroups = [
     ["keyboard", "通用", Settings],
     ["appearance", "外观", Palette],
     ["notifications", "通知", Bell],
-    ["mobile", "远程连接", Smartphone],
   ],
   [
     ["network", "网络与代理", Globe2],
@@ -435,9 +432,6 @@ export function SettingsPanel({
           {section === "vault" && <PasswordVaultSettings onConfirm={onConfirm} onDirty={setAccountDirty} />}
           {section === "account" && <AccountSettings busy={busy} onDirty={setAccountDirty} onConfirm={onConfirm} />}
           <fieldset className="settings-fields" disabled={busy && !(section === "project" && status.storage_recovery?.required)}>
-            {section === "mobile" && (isRemoteClient()
-              ? <section className="section-title"><h3>{tr("连接这台电脑")}</h3><p>{tr("请先切换到这台电脑的本机环境，再生成或管理手机配对码。")}</p></section>
-              : <MobilePairSettings onOpenWakeSettings={localMacVM ? () => setSection("project") : undefined} relay={draft.mobile_relay ?? ""} savedRelay={current.mobile_relay ?? ""} onChange={value => update("mobile_relay",value)} onConfirm={onConfirm} />)}
             {section === "network" && (
               <>
                 <ProxySettings

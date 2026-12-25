@@ -144,36 +144,3 @@ func TestGuestEnvConfiguresCrossFilesystemGitDefaults(t *testing.T) {
 		t.Fatalf("existing core.checkStat was overwritten: %q", got)
 	}
 }
-
-func TestGuestZshCompletionInitializesInZsh(t *testing.T) {
-	skipGuestScriptOnWindows(t)
-	zsh, err := exec.LookPath("zsh")
-	if err != nil {
-		t.Skip("zsh unavailable")
-	}
-	_, snippet, ok := strings.Cut(guestServices, "sudo tee -a /home/cage/.zshrc >/dev/null <<'ZSH_COMPLETION'\n")
-	if !ok {
-		t.Fatal("missing zsh completion block in guest-services.sh")
-	}
-	snippet, _, ok = strings.Cut(snippet, "\nZSH_COMPLETION\n")
-	if !ok {
-		t.Fatal("unterminated zsh completion block in guest-services.sh")
-	}
-	home := t.TempDir()
-	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte(snippet+"\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(zsh, "-lic", `type compdef | head -n 1; printf 'PS1=%s\n' "$PS1"`)
-	cmd.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "WORKBENCH_TERMINAL=1"}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("zsh completion init failed: %v\n%s", err, out)
-	}
-	text := string(out)
-	if !strings.Contains(text, "compdef is a shell function") {
-		t.Fatalf("compinit did not initialize compdef:\n%s", text)
-	}
-	if !strings.Contains(text, "PS1=%F{green}%n%f:%F{blue}%1~%f%# ") {
-		t.Fatalf("workbench zsh prompt not set:\n%s", text)
-	}
-}

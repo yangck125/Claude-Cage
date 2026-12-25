@@ -313,14 +313,15 @@ export function TerminalView(props) {
   const [replayedID, setReplayedID] = useState(null);
   useEffect(() => {
     if (props.visible || props.trackActivity) setOpened(true);
-  }, [props.visible, props.trackActivity]);
+    else if (props.hibernated) setOpened(false);
+  }, [props.visible, props.trackActivity, props.hibernated]);
   const { session } = props;
   const kind = session.terminalKind || session.kind;
   // A prompt lookup for another shell can finish before this PTY has even
   // delivered its first frame. Only this terminal's replay can retire it.
   const restoreTitle = kind === "shell" && !session.closed && !session.cli_session_id &&
     !session.incognito && session.id !== replayedID;
-  if (!props.visible && (kind === "claude-login" || (!opened && !props.trackActivity && !restoreTitle))) return null;
+  if (!props.visible && (kind === "claude-login" || (props.hibernated && !restoreTitle) || (!opened && !props.trackActivity && !restoreTitle))) return null;
   return <OpenedTerminalView {...props} trackActivity={props.trackActivity || restoreTitle} onReplayed={setReplayedID} />;
 }
 
@@ -415,7 +416,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       cursorBlink: true,
       macOptionClickForcesSelection: true,
       minimumContrastRatio: 4.5,
-      scrollback: 6000,
+      scrollback: 3000,
       theme: terminalTheme(theme, variant),
     });
     const fitter = new FitAddon();

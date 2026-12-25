@@ -106,6 +106,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
   }, []);
   const [panes, setPanes] = useState([]);
   const [pending, setPending] = useState("");
+  const [opening, setOpening] = useState("");
   const lock = useRef(false);
   const generation = useRef(0);
   const loading = useRef(null);
@@ -201,6 +202,8 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
       )
         return;
       setPending(account.id);
+      if (action.startsWith("browser")) setOpening("browser");
+      else if (action === "start") setOpening("desktop");
       if (unassigned) {
         const registered = await api("/claude-account-browsers", account.id ? { account_id: account.id } : {});
         account = accountInstance(registered, catalogRef.current?.accounts);
@@ -239,7 +242,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
       if (action !== "focus") {
         let job = await api(entry(account.id) + "/" + action, {});
         while (job.running) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          await new Promise((resolve) => setTimeout(resolve, 250));
           job = await api("/agent/jobs/" + job.id);
         }
         if (job.error || job.canceled) throw new Error(translate(job.error || "操作已取消"));
@@ -267,6 +270,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
     } finally {
       lock.current = false;
       setPending("");
+      setOpening("");
     }
   }
   async function restoreDefault() {
@@ -302,6 +306,7 @@ export function useAccountDesktops(onShow, onHide, notify, confirm, visible, rev
     desktopRequest, finishRequest, reportWindow,
     panes: visiblePanes,
     pending,
+    opening,
     selectBrowser,
     act,
     restoreDefault,

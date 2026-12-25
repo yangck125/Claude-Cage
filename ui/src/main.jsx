@@ -64,7 +64,8 @@ import { TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTermin
 import { InitializationGate } from "./initialization";
 import { EnvironmentStorage } from "./environment-storage";
 import { ProjectRecovery } from "./project-recovery";
-import { DesktopPanes, browserDisplayKey, useAccountDesktops, useRecentBrowsers } from "./account-desktops";
+import { DesktopPanes, useAccountDesktops } from "./account-desktops";
+import { nextHibernateDelay, selectWarmTerminals } from "./terminal-hibernation.mjs";
 import {
   CLAUDE_DESKTOP_UPDATE_CONFIRM,
   activeDesktopPaneID,
@@ -1540,7 +1541,7 @@ function App() {
         if (live)
           timer = setTimeout(
             poll,
-            refreshTerminals ? 0 : jobRunning ? 1200 : windowVisibleRef.current ? 3000 : 15000,
+            refreshTerminals ? 0 : jobRunning ? 1200 : windowVisibleRef.current ? 4000 : 30000,
           );
       }
     };
@@ -1686,7 +1687,7 @@ function App() {
     };
   }, [status?.ready, clipboardConnection]);
   useEffect(() => {
-    if (!status?.ready) return;
+    if (!status?.ready || !windowVisible) return;
     const stream = new EventSource(runtimeURL("/browser/events"));
     stream.addEventListener("clipboard", (event) => {
       remote.current?.receiveCopy?.(JSON.parse(event.data));
@@ -1784,7 +1785,7 @@ function App() {
       browserStreamReady.current = false;
       stream.close();
     };
-  }, [status?.ready]);
+  }, [status?.ready, windowVisible]);
   useEffect(() => {
     document.title =
       (current?.title && current.title !== "新标签页"
@@ -2140,6 +2141,43 @@ function App() {
   // Park ordinary shells again when the terminal workspace is no longer in use.
   const retainShells = terminal && windowVisible && running && !showHome && !settingsOpen &&
     !managementPage && !connectionError && !status.environment_update_required;
+  const terminalLastSeenRef = useRef(new Map());
+  const [, setHibernateTick] = useState(0);
+  const nowForHibernation = Date.now();
+  const visibleTerminalIds = new Set();
+  if (!desktopOpen && !showHome) {
+    for (const tab of displayTabs) {
+      if (tab.kind !== "terminal") continue;
+      const paneVisible = visibleTerminalTree
+        ? containsPane(visibleTerminalTree, tab.id)
+        : panes.some(pane => pane.id === tab.id);
+      if (paneVisible) visibleTerminalIds.add(tab.id);
+    }
+  }
+  const currentTerminalIds = new Set(displayTabs.filter(tab => tab.kind === "terminal").map(tab => tab.id));
+  for (const id of terminalLastSeenRef.current.keys()) {
+    if (!currentTerminalIds.has(id)) terminalLastSeenRef.current.delete(id);
+  }
+  for (const id of visibleTerminalIds) {
+    terminalLastSeenRef.current.set(id, nowForHibernation);
+  }
+  const warmTerminals = selectWarmTerminals(displayTabs, {
+    visibleIds: visibleTerminalIds,
+    activeStatuses: activity,
+    lastSeenAt: terminalLastSeenRef.current,
+    now: nowForHibernation,
+  });
+  const hibernateDelay = nextHibernateDelay(displayTabs, warmTerminals, {
+    visibleIds: visibleTerminalIds,
+    activeStatuses: activity,
+    lastSeenAt: terminalLastSeenRef.current,
+    now: nowForHibernation,
+  });
+  useEffect(() => {
+    if (hibernateDelay === null) return;
+    const timer = setTimeout(() => setHibernateTick(tick => tick + 1), hibernateDelay + 100);
+    return () => clearTimeout(timer);
+  }, [hibernateDelay]);
 
   const switchTabs =
     terminal && !showHome
@@ -2319,19 +2357,8 @@ function App() {
   const loginWindows = (accountDesktops.catalog?.instances || []).filter(entry =>
     entry.running && entry.browser_profile && (loginBrowsers.includes(entry.id) ||
       (enrollmentID && entry.account_id === enrollmentAccountID)));
-  const canRetain = running && status.ready && windowVisible && !connectionError && !storageRecovery
-    && !status.environment_update_required && !managementPage && !showHome;
-  const ordinaryBrowser = browserTabs.length > 0 && !browserTabs.some(tab => tab.incognito || tab.login || tab.routeScoped);
-  const single = accountDesktops.panes.length === 1 && accountDesktops.panes[0];
-  const reusable = item => item?.running && item.browser_profile && item.browser_only && item.generation
-    && !loginWindows.some(login => login.id === item.id);
-  const displayKey = desktopOpen
-    ? reusable(single) && browserDisplayKey(single)
-    : browserVisible && ordinaryBrowser && "web";
-  const recent = useRecentBrowsers(canRetain && !settingsOpen && displayKey);
-  const retainedBrowsers = (accountDesktops.catalog?.instances || []).filter(item =>
-    reusable(item) && recent.includes(browserDisplayKey(item)) && (desktopOpen ? item.id !== single.id : item.id === single.id));
-  const retainBrowser = canRetain && ordinaryBrowser && (!desktopOpen || recent.includes("web"));
+  const retainedBrowsers = [];
+  const retainBrowser = false;
   const enrollmentWindow = loginWindows.find(entry => entry.account_id === enrollmentAccountID);
   const browserHeader = tab => <BrowserHeader vault={passwordVault} onManageVault={() => openSettings("vault")} tab={tab} tabs={paneTabs(tab)} metadata={metadata}
     loginReturn={<LoginReturn key={tab.id + ":" + tab.document} tab={tab} windows={loginWindows}
@@ -2457,7 +2484,17 @@ function App() {
   if (!status || !settings || restoringTabs)
     return <><WorkbenchPending />{dialogs}</>;
   const currentSidebarMax = maxSidebarWidth(typeof window !== "undefined" ? window.innerWidth : 0);
-  const launchReady = running && status.ready && !busy && !connectionError && !storageRecovery &&
+  const jobKind = status?.job?.kind || "";
+  const openingBrowser = accountDesktops.opening === "browser" || (busy && jobKind.startsWith("desktop-instance-browser"));
+  const openingDesktop = accountDesktops.opening === "desktop" || (busy && (jobKind === "desktop-instance-start" || jobKind === "claude-desktop-start"));
+  const desktopMaintenanceJob = busy && (
+    jobKind === "desktop-instance-stop" ||
+    jobKind === "desktop-instance-delete" ||
+    jobKind === "claude-desktop-stop" ||
+    jobKind === "claude-desktop-update"
+  );
+  const environmentBusy = busy && !openingBrowser && !openingDesktop && !desktopMaintenanceJob;
+  const launchReady = running && status.ready && !environmentBusy && !openingBrowser && !openingDesktop && !connectionError && !storageRecovery &&
     !status.storage_missing && !setupProgress && !status.environment_update_required;
   const homeHost = currentClient.mode === "remote" ? currentClient.name : tr("本机");
   const launchTerminal = workspace && <div className="launch-terminal">
@@ -2832,8 +2869,9 @@ function App() {
                   {positions => tabs.filter(t => t.kind === "terminal").map(tab => {
                     const bounds = positions?.get(tab.id);
                     const visible = !desktopOpen && !showHome && (positions ? Boolean(bounds) : panes.some(pane => pane.id === tab.id));
-                    const retain = retainShells && tab.terminalKind === "shell" && !tab.incognito && !tab.closed;
-                    const warm = retain || activity.has(tab.id);
+                    const isWarm = warmTerminals.has(tab.id);
+                    const retain = retainShells && isWarm && tab.terminalKind === "shell" && !tab.incognito && !tab.closed;
+                    const warm = retain || (isWarm && activity.has(tab.id));
                     return <section key={tab.id} className={`pane-lane terminal-lane split-${paneSide(tab.id)}`}
                       style={bounds && { ...bounds, right: "auto", bottom: "auto" }}
                       data-terminal-pane={tab.id} data-focused={active === tab.id} hidden={!visible && !warm} inert={!visible}
@@ -2845,6 +2883,7 @@ function App() {
                           key={`${tab.id}:${tab.generation || 0}`}
                           session={{ ...tab, id: tab.sessionId, paused: !tab.closed && sessionsByID.get(tab.cli_session_id)?.paused }}
                           trackActivity={warm}
+                          hibernated={!isWarm}
                           initialClaudeTitle={claudeTitles[tab.sessionId]}
                           onContinued={cliSessions.continued}
                           onClaudeState={updateClaudeState}
@@ -2870,6 +2909,12 @@ function App() {
             {showHome && (
               <div className="welcome">
                 <div className="welcome-content">
+                  {openingBrowser || openingDesktop ? (
+                    <>
+                      <LoaderCircle className="spin" size={28} aria-hidden="true" style={{ marginBottom: 14, color: "var(--muted)" }} />
+                      <h1>{openingBrowser ? tr("正在打开 {0}…", tr("浏览器")) : tr("正在打开 {0}…", "Desktop")}</h1>
+                    </>
+                  ) : <>
                   {!launchReady && <EnvironmentShield className="welcome-icon" healthy={false} size={32} />}
                   {launchReady ? (
                     <div className="project-launcher">
@@ -3063,6 +3108,7 @@ function App() {
                       {tr("查看操作详情")}
                     </button>
                   )}
+                  </>}
                 </div>
               </div>
             )}
