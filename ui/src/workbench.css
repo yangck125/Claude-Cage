@@ -654,9 +654,6 @@
   max-width: 0;
   opacity: 0;
 }
-.workbench-shell[data-narrow-sidebar] .account-trigger-name {
-  opacity: 0;
-}
 .workbench-shell[data-narrow-sidebar] .account-trigger > svg:last-child {
   width: 0;
   height: 0;
@@ -667,9 +664,9 @@
 .workbench-shell[data-narrow-sidebar] .sidebar-top .ssh-navigation { padding-inline: 3px; gap: 4px; }
 .workbench-shell[data-narrow-sidebar] .account-trigger {
   width: 100%;
-  grid-template-columns: 25px 0 0;
-  padding-inline: 0;
-  column-gap: 0;
+  grid-template-columns: 25px minmax(0, 1fr) 0;
+  padding-inline: 4px;
+  column-gap: 6px;
 }
 .workbench-shell[data-narrow-sidebar] .project-disclosure,
 .workbench-shell[data-narrow-sidebar] .sidebar-navigation .sidebar-link { padding-inline: 4px; gap: 5px; }
