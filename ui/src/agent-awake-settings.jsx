@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import { InlineSelect } from "./inline-select";
 import { useInterfaceLanguage, useTranslation } from "./interface-language.mjs";
 import { useWindowVisibility } from "./window-visibility";
 
@@ -78,19 +77,6 @@ export function AgentAwakeSettings() {
       <input type="checkbox" role="switch" aria-label={tr("Agent 工作时保持唤醒")}
         checked={state.enabled} aria-disabled={saving} onChange={e => save(e.target.checked, state.pairedMode)} />
     </label>
-    {state.paired && <div className="settings-row">
-      <div className="settings-row-copy">
-        <strong>{tr("手机配对")}</strong>
-        {!state.enabled && state.pairedMode === "activity" && <small>{tr("保持唤醒已关闭，Mac 可正常休眠。")}</small>}
-      </div>
-      <div className="settings-row-control">
-        <InlineSelect aria-label={tr("手机配对")} value={state.pairedMode} aria-disabled={saving}
-          onValueChange={mode => save(mode === "activity" || state.enabled, mode)}>
-          <option value="always">{tr("配对期间始终保持唤醒")}</option>
-          <option value="activity">{tr("仅在 Agent 工作时")}</option>
-        </InlineSelect>
-      </div>
-    </div>}
     {state.enabled && !readError && <div className="settings-row">
       <div className="settings-row-copy">
         <strong>{reason}</strong>

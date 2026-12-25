@@ -125,4 +125,16 @@ func TestAccountDesktopResizeScriptReachesTheInstanceDisplay(t *testing.T) {
 		t.Fatal("a stopped instance was resized")
 	}
 	reloads(1)
+
+	// Rootless containers without CAP_SYS_PTRACE cannot run nsenter; falling
+	// back to the abstract X11 socket still applies the mode on the display.
+	write(filepath.Join(root, "main-pid"), "4242\n", 0o600)
+	write(filepath.Join(bin, "sudo"), "#!/bin/sh\necho 'nsenter: reassociate to namespaces failed: Operation not permitted' >&2\nexit 1\n", 0o700)
+	write(filepath.Join(root, "modes"), "", 0o600)
+	if output, err := resize("1.5"); err != nil || output != "scale 1.5\n" {
+		t.Fatalf("fallback resize failed when nsenter was denied: %q %v", output, err)
+	}
+	if fallbackModes := read(filepath.Join(root, "modes")); !strings.Contains(fallbackModes, ":3 "+run+"/Xauthority --output VNC-0 --mode mode-1000x800") {
+		t.Fatalf("fallback did not apply size on the instance display: %q", fallbackModes)
+	}
 }

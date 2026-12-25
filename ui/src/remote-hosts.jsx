@@ -114,7 +114,7 @@ export function ClientRoot({ children }) {
       polling = false;
       // A hidden window only needs to notice a switched connection eventually;
       // returning to the window refreshes at once.
-      if (mounted.current) timer = setTimeout(poll, isWindowVisible() ? 2000 : 10000);
+      if (mounted.current) timer = setTimeout(poll, isWindowVisible() ? 3000 : 30000);
     }
     const shown = () => {
       if (started && mounted.current && isWindowVisible()) void poll();
@@ -332,7 +332,7 @@ function Environment({ context, refresh, children }) {
       timer;
     async function poll() {
       if (isWindowVisible()) await readLocal();
-      if (live) timer = setTimeout(poll, 4500);
+      if (live) timer = setTimeout(poll, isWindowVisible() ? 8000 : 30000);
     }
     poll();
     return () => {

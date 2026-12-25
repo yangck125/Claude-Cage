@@ -255,17 +255,25 @@ func accountDesktopCredentials(b []byte) (map[string]any, bool) {
 }
 
 // The instance's X display is in its private /tmp and, with a dedicated
-// network, in its own network namespace: the mode commands run in both, as
-// the workspace user. id is a validated instance ID.
+// network, in its own network namespace: the mode commands try entering both
+// as the workspace user, and fall back to connecting directly via the abstract
+// X11 socket when the container lacks CAP_SYS_PTRACE for nsenter. id is a
+// validated instance ID.
 func accountDesktopResizeScript(id string, wid, hei int, scale string) string {
 	run := "/run/desktop-" + id
 	prelude := `pid=$(systemctl show --property=MainPID --value desktop-` + id + `.service)
 test "${pid:-0}" -gt 1
 display=$(cat ` + run + `/display)
 case $display in ''|*[!0-9]*) exit 1 ;; esac
+run_display_modes() {
+  modes_script=$(cat)
+  if printf '%s\n' "$modes_script" | sudo -n nsenter --target "$pid" --mount --net --setuid "$(id -u)" --setgid "$(id -g)" -- /usr/bin/env DISPLAY=":$display" XAUTHORITY=` + run + `/Xauthority /bin/bash -se 2>/dev/null; then
+    return 0
+  fi
+  printf '%s\n' "$modes_script" | /usr/bin/env DISPLAY=":$display" XAUTHORITY=` + run + `/Xauthority /bin/bash -se
+}
 `
-	enter := `sudo -n nsenter --target "$pid" --mount --net --setuid "$(id -u)" --setgid "$(id -g)" -- /usr/bin/env DISPLAY=":$display" XAUTHORITY=` + run + `/Xauthority /bin/bash -se`
-	return displayResizeScript(run, prelude, "", enter, wid, hei, scale)
+	return displayResizeScript(run, prelude, "", "run_display_modes", wid, hei, scale)
 }
 
 func (s *Server) changeAccountDesktop(parent context.Context, instance string, account claudeAccount, action string) error {
