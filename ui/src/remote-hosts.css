@@ -141,10 +141,11 @@
 /* In the workbench, keep the switcher anchored to the host button. */
 .modal-scrim.anchored-modal-scrim:has(.ssh-switcher, .ssh-host-menu) { background: transparent; }
 .modal-scrim .modal:has(> .ssh-switcher) { width: min(284px, calc(100vw - 16px)); border-radius: var(--radius-menu); }
-.modal:has(> .ssh-switcher) .modal-head { padding: 6px 9px 2px 15px; min-height: 34px; }
+.modal:has(> .ssh-switcher) .modal-head { padding: 6px 9px 2px 15px; min-height: 38px; }
 .modal:has(> .ssh-switcher) .modal-head h2 { font-size: .86rem; color: var(--muted); font-weight: 520; }
 .modal > .ssh-switcher { min-height: 0; overflow: auto; padding: 3px 6px 6px; }
 .modal .ssh-list-heading { margin: 4px 4px 0; padding-top: 4px; border-top: 1px solid var(--line-subtle); }
+.ssh-list-heading .icon-button { overflow: hidden; }
 .modal .ssh-add-host { order: -1; padding-inline: 6px; color: var(--ink); }
 .modal-scrim .modal:has(> .ssh-host-menu) { width: min(154px, calc(100vw - 16px)); border-radius: 11px; }
 .modal:has(> .ssh-host-menu) .modal-head { display: none; }
