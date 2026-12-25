@@ -472,17 +472,24 @@ button.large {
   border: 0;
   background: none;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   justify-content: start;
   padding: 8px 10px;
   min-height: 32px;
   border-radius: var(--radius-sm);
   font-size: 0.9286rem;
 }
+.menu button > svg {
+  flex: none;
+}
 .menu button:hover:not(:disabled) {
   background: var(--hover);
   color: var(--strong);
 }
 .menu kbd {
+  flex: none;
   margin-left: auto;
   color: var(--muted);
   font-size: 0.7857rem;
@@ -2143,8 +2150,9 @@ svg {
   position: fixed;
   right: auto;
   min-width: 0;
-  width: min(176px, 100vw - 16px);
+  width: min(232px, calc(100vw - 16px));
   max-height: calc(100vh - 16px);
+  overflow-x: hidden;
   overflow-y: auto;
   z-index: 40;
 }
@@ -2241,9 +2249,10 @@ svg {
   background: var(--paper);
 }
 .sidebar-action-menu {
-  width: 210px;
+  width: min(232px, calc(100vw - 16px));
   max-height: min(320px, 90vh);
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .sidebar-action-menu button span {
   overflow: hidden;
@@ -2372,13 +2381,14 @@ svg {
 }
 .workspace-tab-menu {
   position: fixed;
+  overflow-x: hidden;
   overflow-y: auto;
   left: 24px;
   top: auto;
   margin-top: 0;
   right: auto;
   min-width: 0;
-  width: min(176px, 100vw - 16px);
+  width: min(232px, calc(100vw - 16px));
   background: var(--paper);
   box-shadow: var(--shadow-md);
 }
@@ -2441,7 +2451,7 @@ svg {
 }
 #project-action-menu, .menu.terminal-create-menu {
   min-width: 0;
-  width: min(152px, 100vw - 16px);
+  width: min(192px, calc(100vw - 16px));
 }
 #project-action-menu button, .menu.terminal-create-menu button {
   white-space: normal;
@@ -3521,6 +3531,7 @@ html[dir="rtl"] .browser-header-cell { direction: rtl; }
   display: grid;
   width: min(240px, calc(100% - 24px));
   max-height: 70vh;
+  overflow-x: hidden;
   overflow-y: auto;
   box-shadow: var(--shadow-md);
   padding: 5px;
@@ -3540,6 +3551,9 @@ html[dir="rtl"] .browser-header-cell { direction: rtl; }
   align-items: center;
   justify-content: flex-start;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-height: 34px;
   gap: 10px;
   padding: 7px 10px;

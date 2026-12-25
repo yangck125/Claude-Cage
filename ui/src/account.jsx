@@ -607,7 +607,7 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
       const trigger = root.current?.querySelector(".account-trigger");
       if (!trigger) return;
       const rect = trigger.getBoundingClientRect();
-      const menuWidth = 202;
+      const menuWidth = 252;
       const left = Math.max(12, Math.min(rect.left, window.innerWidth - menuWidth - 12));
       const menuHeight = 190;
       const above = rect.top - menuHeight - 8 >= 12;
