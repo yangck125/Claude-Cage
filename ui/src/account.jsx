@@ -17,7 +17,7 @@ import {
   Fingerprint,
   LockKeyhole,
   LogOut,
-  Settings,
+  UserRound,
 } from "lucide-react";
 import { api, native, nativeAvailable, writeClipboard } from "./api";
 import { getClientContext, isRemoteClient } from "./client-context.mjs";
@@ -698,8 +698,8 @@ export function AccountMenu({ onSettings, onConfirm, onStatus, busy }) {
               onSettings("account");
             }}
           >
-            <Settings size={16} />
-            {tr("设置")}
+            <UserRound size={16} />
+            {tr("账户设置")}
           </button>
           {account.trusted_local ? <button role="menuitem" onClick={() => { setOpen(false); onSettings("account"); }}>
             <LockKeyhole size={16} />{" " + tr("设置账户密码")}
