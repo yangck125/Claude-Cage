@@ -386,7 +386,8 @@
   .strip-item .strip-close, .strip-item > button :is(svg, img) { transition: opacity 120ms; }
 }
 
-.workbench-shell .workspace-sidebar:not(.plugin-sidebar) { padding-inline: 8px; border: 0; }
+.workbench-shell .workspace-sidebar { border: 0; }
+.workbench-shell .workspace-sidebar:not(.plugin-sidebar) { padding-inline: 8px; }
 .workbench-shell .sidebar-top { border: 0; padding: 0 2px 0 8px; min-height: 37px; transition: padding 180ms var(--ease-out); }
 .workbench-shell .sidebar-brand { font-size: .97rem; gap: 7px; font-weight: 580; }
 .workbench-shell .sidebar-brand span {
