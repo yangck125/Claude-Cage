@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -643,7 +645,7 @@ func (s *Server) hostMarketStatsEntries(ctx context.Context, refresh bool) (map[
 	// Every caller shares this read and its cached result: the request that
 	// happened to start it going away must not end it. FetchStats has its
 	// own timeout.
-	counts, err := hostbridge.CommunityMarket.FetchStats(context.WithoutCancel(ctx), hostMarketClient())
+	counts, err := hostbridge.CommunityMarket.FetchStats(context.WithoutCancel(ctx), s.hostMarketClient())
 
 	cache.mu.Lock()
 	if err == nil {
@@ -664,9 +666,39 @@ func (s *Server) hostMarketStatsEntries(ctx context.Context, refresh bool) (map[
 
 const hostMarketMaxAge = 5 * time.Minute
 
-// hostMarketClient reaches the list the way the user's own browser would.
-func hostMarketClient() *http.Client {
-	return &http.Client{Transport: hostproxy.NewTransport(), Timeout: 2 * time.Minute}
+// hostMarketClient reaches the list the way the user's own browser would,
+// falling back to Cage's running managed proxy on headless hosts (such as
+// cloud Linux servers) that have no system or environment proxy.
+func (s *Server) hostMarketClient() *http.Client {
+	tr := hostproxy.NewTransport()
+	baseProxy := tr.Proxy
+	var fallback *url.URL
+	if cfg, err := loadConfig(s.configPath); err == nil && cfg.ProxyURL != "" {
+		if parsed, err := url.Parse(cfg.ProxyURL); err == nil && parsed.Host != "" {
+			if conn, dialErr := net.DialTimeout("tcp", parsed.Host, 150*time.Millisecond); dialErr == nil {
+				_ = conn.Close()
+				fallback = parsed
+			}
+		}
+	}
+	if fallback != nil {
+		tr.Proxy = func(req *http.Request) (*url.URL, error) {
+			if baseProxy != nil {
+				if u, err := baseProxy(req); u != nil || err != nil {
+					return u, err
+				}
+			}
+			host := req.URL.Hostname()
+			if host == "localhost" {
+				return nil, nil
+			}
+			if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+				return nil, nil
+			}
+			return fallback, nil
+		}
+	}
+	return &http.Client{Transport: tr, Timeout: 2 * time.Minute}
 }
 
 // hostMarketEntries reads the community list, at most once per max age
@@ -680,7 +712,7 @@ func (s *Server) hostMarketEntries(ctx context.Context, refresh bool) ([]hostbri
 	}
 	fetch, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	entries, err := hostbridge.CommunityMarket.Fetch(fetch, hostMarketClient())
+	entries, err := hostbridge.CommunityMarket.Fetch(fetch, s.hostMarketClient())
 	cache.err = err
 	if err == nil {
 		cache.entries, cache.fetched = entries, time.Now()
@@ -742,7 +774,7 @@ func (s *Server) hostPluginIcon(w http.ResponseWriter, r *http.Request) {
 		}
 		fetch, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		data, kind, err = hostbridge.CommunityMarket.FetchIcon(fetch, hostMarketClient(), entries[index])
+		data, kind, err = hostbridge.CommunityMarket.FetchIcon(fetch, s.hostMarketClient(), entries[index])
 	} else {
 		data, kind, err = hostbridge.ReadIcon(filepath.Join(s.hostPluginDir(), name))
 	}
@@ -847,7 +879,7 @@ func (s *Server) installFromMarket(ctx context.Context, name string, replace boo
 			return err
 		}
 	}
-	if err = hostbridge.CommunityMarket.Install(ctx, hostMarketClient(), entries[index], s.hostPluginDir()); err != nil && aside != "" {
+	if err = hostbridge.CommunityMarket.Install(ctx, s.hostMarketClient(), entries[index], s.hostPluginDir()); err != nil && aside != "" {
 		if restore := os.Rename(aside, filepath.Join(s.hostPluginDir(), name)); restore != nil {
 			return errors.Join(err, restore)
 		}
