@@ -57,10 +57,13 @@ export function resolveWorkbenchShortcut(
     }
   }
 
-  // In a terminal on Windows/Linux, plain Ctrl+W/D/L/O/T/H belong to the shell
-  // and CLI apps (Claude Code, vim, bash). Keep Shift-modified and tab-index
-  // workbench chords available.
+  // In a terminal on Windows/Linux, plain Ctrl+W/D/L/O/H belong to the shell
+  // and CLI apps (Claude Code, vim, bash). Ctrl+T opens a new shell terminal
+  // (matching macOS Cmd+T) and Ctrl+Shift+T opens a new web page.
   if (inTerminal && !isMac) {
+    if (key === "t" && !event.altKey) {
+      return { type: event.shiftKey ? "new-page" : "new-shell" };
+    }
     if (key === "enter" && event.shiftKey) return { type: "new-terminal" };
     if (key === "w" && event.shiftKey && hasCurrentTab && !desktopOpen) {
       return { type: "close-tab" };
@@ -77,10 +80,9 @@ export function resolveWorkbenchShortcut(
   if (key === "o") {
     return event.shiftKey ? { type: "show-favorites" } : { type: "open-project" };
   }
-  if (key === "t" && isMac && !event.altKey && !event.ctrlKey) {
+  if (key === "t" && !event.altKey && (!isMac || !event.ctrlKey)) {
     return { type: event.shiftKey ? "new-page" : "new-shell" };
   }
-  if (key === "t" && !isMac && !event.shiftKey) return { type: "new-page" };
   if (key === "d" && !event.shiftKey) return { type: "add-favorite" };
   if (isHistoryShortcut(event, isMac)) {
     return { type: "show-history" };

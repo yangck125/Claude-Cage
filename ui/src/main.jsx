@@ -2584,7 +2584,7 @@ function App() {
   const launchTerminal = workspace && <div className="launch-terminal">
     <button type="button" onClick={newShellHere}>
       <TerminalSquare size={18} />{tr("新建终端")}
-      {isMac && <kbd>⌘T</kbd>}
+      <kbd>{shortcut("⌘T")}</kbd>
     </button>
     <button type="button" ref={terminalTrigger} data-terminal-location="start" aria-haspopup="menu"
       aria-expanded={terminalChoice?.anchor?.dataset.terminalLocation === "start"}
@@ -3032,7 +3032,7 @@ function App() {
                         </button>
                         {network.mode === "open" ? (
                           <button type="button" onClick={newPage}>
-                            <Globe2 size={18} />{tr("新建网页")}<kbd>{shortcut(isMac ? "⌘⇧T" : "⌘T")}</kbd>
+                            <Globe2 size={18} />{tr("新建网页")}<kbd>{shortcut("⌘⇧T")}</kbd>
                           </button>
                         ) : (
                           <button type="button" onClick={() => openSettings("network")}>

@@ -22,11 +22,14 @@ test("only unmodified Mac editing chords in the normal terminal buffer send read
   }
 });
 
-test("Windows/Linux terminal preserves Ctrl+W/D/L/O/T/H for shell and CLI apps", () => {
+test("Windows/Linux terminal preserves Ctrl+W/D/L/O/H for shell and CLI apps while Ctrl+T opens a terminal", () => {
   const ctx = { isMac: false, inTerminal: true, hasCurrentTab: true, switchTabCount: 3 };
-  for (const key of ["w", "d", "l", "o", "t", "h"]) {
+  for (const key of ["w", "d", "l", "o", "h"]) {
     assert.equal(resolveWorkbenchShortcut(ctrl(key), ctx), null, `Ctrl+${key} must reach terminal`);
   }
+  // Ctrl+T creates a new shell terminal and Ctrl+Shift+T opens a web page (matching macOS).
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("t"), ctx), { type: "new-shell" });
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("T", { shiftKey: true }), ctx), { type: "new-page" });
   // Safe non-colliding workbench shortcuts still work from terminal.
   assert.deepEqual(resolveWorkbenchShortcut(ctrl(","), ctx), { type: "open-settings" });
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("Enter", { shiftKey: true }), ctx), { type: "new-terminal" });
@@ -67,9 +70,10 @@ test("macOS keeps Cmd shortcuts in terminal and browser", () => {
   assert.deepEqual(resolveWorkbenchShortcut(cmd("[", { shiftKey: true }), ctx), { type: "switch-relative", direction: -1 });
 });
 
-test("browser on Windows keeps Ctrl+T/W/L/D/H/Shift+O and rejects Shift variants where unintended", () => {
+test("browser on Windows keeps Ctrl+T/Shift+T/W/L/D/H/Shift+O and rejects Shift variants where unintended", () => {
   const ctx = { isMac: false, hasCurrentTab: true, switchTabCount: 2 };
-  assert.deepEqual(resolveWorkbenchShortcut(ctrl("t"), ctx), { type: "new-page" });
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("t"), ctx), { type: "new-shell" });
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("T", { shiftKey: true }), ctx), { type: "new-page" });
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("w"), ctx), { type: "close-tab" });
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("l"), ctx), { type: "focus-address" });
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("d"), ctx), { type: "add-favorite" });
@@ -97,7 +101,8 @@ test("non-Latin shortcuts preserve terminal ownership and respect the active lay
   assert.equal(resolveWorkbenchShortcut(ctrl("ц", {code:"KeyW"}), terminal), null);
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("Ц", {code:"KeyW", shiftKey:true}), terminal), {type:"close-tab"});
   assert.deepEqual(resolveWorkbenchShortcut(ctrl("б", {code:"Comma"}), terminal), {type:"open-settings"});
-  assert.deepEqual(resolveWorkbenchShortcut(ctrl("е", {code:"KeyT"}), {isMac:false}), {type:"new-page"});
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("е", {code:"KeyT"}), {isMac:false}), {type:"new-shell"});
+  assert.deepEqual(resolveWorkbenchShortcut(ctrl("Е", {code:"KeyT", shiftKey:true}), {isMac:false}), {type:"new-page"});
   assert.equal(resolveWorkbenchShortcut(ctrl("Dead", {code:"KeyT"}), {isMac:false}), null);
   assert.equal(resolveWorkbenchShortcut(ctrl("е", {code:"KeyT", isComposing:true}), {isMac:false}), null);
 });

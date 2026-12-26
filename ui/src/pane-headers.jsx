@@ -89,7 +89,7 @@ export function BrowserTabRail({ tabs, metadata, active, ready, busy, splitDrag,
   return <aside className="chrome browser-tab-rail" aria-label={tr("竖排标签栏")}>
     <div className="browser-tab-rail-heading">
       {sidebarButton}<strong>{tr("标签页")}</strong>
-      <button className="icon-button browser-new-tab" aria-label={tr("新建网页")} title={`${tr("新建网页")} ${shortcut(isMac ? "⌘⇧T" : "⌘T")}`}
+      <button className="icon-button browser-new-tab" aria-label={tr("新建网页")} title={`${tr("新建网页")} ${shortcut("⌘⇧T")}`}
         disabled={!ready || busy} onClick={onNew}><Plus size={17} /></button>
     </div>
     <WorkspaceTabs tabs={tabs} saved={metadata} active={active} label={tr("浏览器标签页")} vertical
@@ -162,7 +162,7 @@ export function BrowserHeader({ accountView, historyRequest, loginReturn, vault,
         ref={triggerRef}
         data-terminal-location={location}
         aria-label={tr("新建网页")}
-        title={`${tr("新建网页")} ${shortcut(isMac ? "⌘⇧T" : "⌘T")}`}
+        title={`${tr("新建网页")} ${shortcut("⌘⇧T")}`}
         disabled={!ready || busy}
         onClick={onNew}
       >
