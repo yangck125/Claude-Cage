@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
@@ -29,11 +31,13 @@ internal sealed class MainWindow : Form
     private readonly Button existing = new() { Text = InterfaceLanguage.Text("打开现有环境保存文件"), AutoSize = true, Visible = false };
     private readonly Button complete = new() { Text = InterfaceLanguage.Text("保存后停止环境并完成更新"), AutoSize = true, Visible = false };
     private readonly NotifyIcon tray;
+    private readonly Icon? windowIcon;
+    private Icon? trayIcon;
     private readonly ToolStripMenuItem completeUpdateTrayItem;
     private readonly AppUpdater updater;
     private int expectedPort;
     private bool controllerNeedsUpdate, allowQuit, bootstrapping, initializing, webFailed, quitProbeInFlight, pickerOpen;
-    private bool? lastPublishedVisible, lastPublishedFocused;
+    private bool? lastPublishedVisible, lastPublishedFocused, lastPublishedMaximized;
     private bool completingSmoke;
     // Bridge requests still running on the UI thread, such as refreshSession's "desktop".
     private int nativeRequests;
@@ -61,8 +65,12 @@ internal sealed class MainWindow : Form
         BackColor = chrome.Background;
         web.DefaultBackgroundColor = chrome.Background;
         message.ForeColor = chrome.Foreground;
-        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
+        windowIcon = LoadEmbeddedIcon(SystemInformation.IconSize);
+        trayIcon = LoadEmbeddedIcon(SystemInformation.SmallIconSize);
+        Icon = windowIcon ?? Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
         status.Controls.AddRange([message, retry, existing, complete]);
+        status.MouseDown += OnStatusSurfaceMouseDown;
+        message.MouseDown += OnStatusSurfaceMouseDown;
         Controls.Add(web); Controls.Add(status);
         Controls.Add(nativeInput);
         retry.Click += async (_, _) => {
@@ -92,7 +100,7 @@ internal sealed class MainWindow : Form
                 if (item.Tag is TrayItemMetadata meta) item.Text = InterfaceLanguage.Text(meta.SourceKey);
             (chrome ?? WindowChrome.SystemDefault()).ApplyMenu(trayMenu);
         };
-        tray = new NotifyIcon { Icon = Icon, Text = "Cage", Visible = true, ContextMenuStrip = trayMenu };
+        tray = new NotifyIcon { Icon = trayIcon ?? Icon, Text = "Cage", Visible = true, ContextMenuStrip = trayMenu };
         tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) RestoreWindow(); };
         tray.DoubleClick += (_, _) => RestoreWindow();
         tray.BalloonTipClicked += (_, _) => {
@@ -109,12 +117,12 @@ internal sealed class MainWindow : Form
             if (Program.SmokeOutput != null) _ = SmokeDeadline();
             await Initialize();
         };
-        Resize += (_, _) => PublishVisibility(); VisibleChanged += (_, _) => PublishVisibility();
+        Resize += (_, _) => { PublishVisibility(); PublishWindowState(); }; VisibleChanged += (_, _) => PublishVisibility();
         FormClosing += (_, e) => {
             SaveWindowPlacement();
             if (!allowQuit && web.Visible && !webFailed && e.CloseReason is not (CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing)) { e.Cancel = true; Hide(); }
         };
-        FormClosed += (_, _) => { lifetime.Cancel(); updater.Dispose(); tray.Dispose(); trayMenu.Dispose(); web.Dispose(); };
+        FormClosed += (_, _) => { lifetime.Cancel(); updater.Dispose(); tray.Dispose(); trayMenu.Dispose(); web.Dispose(); windowIcon?.Dispose(); trayIcon?.Dispose(); };
         ToolStripItem AddTrayItem(string source, TrayIconKind icon, EventHandler action, bool destructive = false)
         {
             var item = trayMenu.Items.Add(InterfaceLanguage.Text(source), null, action);
@@ -173,6 +181,190 @@ internal sealed class MainWindow : Form
     {
         base.OnDpiChanged(e);
         MinimumSize = WindowLayout.Minimum(Screen.FromHandle(Handle).WorkingArea, e.DeviceDpiNew);
+        var smallPx = Math.Max(16, (int)Math.Round(16.0 * e.DeviceDpiNew / 96.0));
+        var refreshedTray = LoadEmbeddedIcon(new Size(smallPx, smallPx));
+        if (refreshedTray != null)
+        {
+            var previous = trayIcon;
+            trayIcon = refreshedTray;
+            tray.Icon = refreshedTray;
+            previous?.Dispose();
+        }
+    }
+
+    private static Icon? LoadEmbeddedIcon(Size desiredSize)
+    {
+        try
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Cage.AppIcon.ico");
+            if (stream == null) return null;
+            return new Icon(stream, desiredSize);
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void OnStatusSurfaceMouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        if (e.Clicks == 2) ToggleMaximize();
+        else BeginNonClientHit(HtCaption);
+    }
+
+    private const int WmNcCalcSize = 0x0083;
+    private const int WmNcHitTest = 0x0084;
+    private const int WmNcLButtonDown = 0x00A1;
+    private const int WmSysCommand = 0x0112;
+    private const int HtClient = 1;
+    private const int HtCaption = 2;
+    private const int HtTop = 12;
+    private const int HtTopLeft = 13;
+    private const int HtTopRight = 14;
+    private const int SmCxSizeFrame = 32;
+    private const int SmCySizeFrame = 33;
+    private const int SmCxPaddedBorder = 92;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+    private const uint TpmReturnCmd = 0x0100;
+    private const uint TpmRightButton = 0x0002;
+    private const uint AbmGetState = 0x00000004;
+    private const uint AbsAutoHide = 0x0000001;
+    private const uint ScRestore = 0xF120;
+    private const uint ScMaximize = 0xF030;
+    private const uint ScSize = 0xF000;
+    private const uint ScMove = 0xF010;
+    private const uint MfByCommand = 0x00000000;
+    private const uint MfEnabled = 0x00000000;
+    private const uint MfGrayed = 0x00000001;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AppBarData
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public NativeRect rc;
+        public IntPtr lParam;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool revert);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnableMenuItem(IntPtr hMenu, uint uIDEnableItem, uint uEnable);
+
+    [DllImport("user32.dll")]
+    private static extern uint TrackPopupMenu(IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
+
+    [DllImport("shell32.dll")]
+    private static extern IntPtr SHAppBarMessage(uint dwMessage, ref AppBarData pData);
+
+    private (int X, int Y) FrameThickness()
+    {
+        var dpi = (uint)(DeviceDpi > 0 ? DeviceDpi : 96);
+        var padded = GetSystemMetricsForDpi(SmCxPaddedBorder, dpi);
+        return (GetSystemMetricsForDpi(SmCxSizeFrame, dpi) + padded,
+                GetSystemMetricsForDpi(SmCySizeFrame, dpi) + padded);
+    }
+
+    private static bool IsTaskbarAutoHidden()
+    {
+        var data = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>() };
+        return ((uint)SHAppBarMessage(AbmGetState, ref data) & AbsAutoHide) != 0;
+    }
+
+    private void BeginNonClientHit(int hitTest)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        ReleaseCapture();
+        SendMessage(Handle, WmNcLButtonDown, (IntPtr)hitTest, IntPtr.Zero);
+    }
+
+    private void ToggleMaximize()
+    {
+        if (IsDisposed) return;
+        WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+    }
+
+    private void ShowSystemMenuAtCursor()
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        var menu = GetSystemMenu(Handle, false);
+        if (menu == IntPtr.Zero) return;
+        var maximized = WindowState == FormWindowState.Maximized;
+        EnableMenuItem(menu, ScRestore, MfByCommand | (maximized ? MfEnabled : MfGrayed));
+        EnableMenuItem(menu, ScMaximize, MfByCommand | (maximized ? MfGrayed : MfEnabled));
+        EnableMenuItem(menu, ScSize, MfByCommand | (maximized ? MfGrayed : MfEnabled));
+        EnableMenuItem(menu, ScMove, MfByCommand | (maximized ? MfGrayed : MfEnabled));
+        var pos = Cursor.Position;
+        var command = TrackPopupMenu(menu, TpmReturnCmd | TpmRightButton, pos.X, pos.Y, 0, Handle, IntPtr.Zero);
+        if (command != 0) PostMessage(Handle, WmSysCommand, (IntPtr)command, IntPtr.Zero);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcCalcSize && m.WParam != IntPtr.Zero && IsHandleCreated)
+        {
+            var rect = Marshal.PtrToStructure<NativeRect>(m.LParam);
+            var (frameX, frameY) = FrameThickness();
+            rect.Left += frameX;
+            rect.Right -= frameX;
+            rect.Bottom -= frameY;
+            if (IsZoomed(Handle))
+            {
+                rect.Top += frameY;
+                if (IsTaskbarAutoHidden()) rect.Bottom -= 1;
+            }
+            Marshal.StructureToPtr(rect, m.LParam, false);
+            m.Result = IntPtr.Zero;
+            return;
+        }
+        if (m.Msg == WmNcHitTest)
+        {
+            base.WndProc(ref m);
+            if ((int)m.Result == HtClient && !IsZoomed(Handle))
+            {
+                var lParam = m.LParam.ToInt64();
+                var screen = new Point(unchecked((short)(lParam & 0xFFFF)), unchecked((short)((lParam >> 16) & 0xFFFF)));
+                var pt = PointToClient(screen);
+                var edge = Math.Max(5, (int)Math.Round(6.0 * (DeviceDpi > 0 ? DeviceDpi : 96) / 96.0));
+                if (pt.Y <= edge)
+                {
+                    if (pt.X <= edge) m.Result = (IntPtr)HtTopLeft;
+                    else if (pt.X >= ClientSize.Width - edge) m.Result = (IntPtr)HtTopRight;
+                    else m.Result = (IntPtr)HtTop;
+                }
+            }
+            return;
+        }
+        base.WndProc(ref m);
     }
 
     private void SaveWindowPlacement()
@@ -215,6 +407,7 @@ internal sealed class MainWindow : Form
     {
         base.OnHandleCreated(e);
         ApplyWindowChrome();
+        SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SwpFrameChanged | SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate);
     }
 
     protected override void OnSystemColorsChanged(EventArgs e)
@@ -298,6 +491,14 @@ internal sealed class MainWindow : Form
             Script($"window.cageWindowVisible = {(visible ? "true" : "false")}; window.dispatchEvent(new Event('cage-window-visibility'));");
         }
         PublishFocus(visible && Form.ActiveForm == this, force);
+    }
+
+    private void PublishWindowState(bool force = false)
+    {
+        var maximized = WindowState == FormWindowState.Maximized;
+        if (!force && lastPublishedMaximized == maximized) return;
+        lastPublishedMaximized = maximized;
+        Script($"window.cageWindowMaximized = {(maximized ? "true" : "false")}; window.dispatchEvent(new Event('cage-window-state'));");
     }
     internal Task<int> RunCLIUpdate(Stream stream, UpdateClients clients, CancellationToken lifetime) =>
         InvokeAsync<int>(async token => await updater.RunCLI(stream, stream, clients, token), lifetime);
@@ -387,7 +588,7 @@ internal sealed class MainWindow : Form
                         _ => InterfaceLanguage.Format("打开工作台失败：内置网页组件未能加载本机工作台（错误代码 {0}）。请点击“重试连接”；仍失败时请保留此错误提示并反馈给维护者。后台任务不会因此自动结束。", e.WebErrorStatus.ToString()),
                     }); return;
                 }
-                status.Hide(); web.Show(); web.Focus(); PublishVisibility(force: true);
+                status.Hide(); web.Show(); web.Focus(); PublishVisibility(force: true); PublishWindowState(force: true);
             };
             await core.AddScriptToExecuteOnDocumentCreatedAsync(BridgeScript);
             if (Program.SmokeOutput != null) await core.AddScriptToExecuteOnDocumentCreatedAsync(SmokeDiagnosticsScript);
@@ -855,6 +1056,38 @@ internal sealed class MainWindow : Form
                     if (exit != 0) throw new IOException("工作台会话恢复失败");
                     result = new { url = UpdatePolicy.Entry(data.Text("url")).AbsoluteUri }; break;
                 case "reconnect": result = true; _ = Bootstrap(); break;
+                case "windowDrag":
+                    result = true;
+                    BeginInvoke(() => BeginNonClientHit(HtCaption));
+                    break;
+                case "windowResize":
+                {
+                    var hit = request.Text("edge") switch {
+                        "top" => HtTop,
+                        "top-left" => HtTopLeft,
+                        "top-right" => HtTopRight,
+                        _ => throw new InvalidDataException("窗口缩放边缘无效"),
+                    };
+                    result = true;
+                    BeginInvoke(() => { if (!IsDisposed && WindowState == FormWindowState.Normal) BeginNonClientHit(hit); });
+                    break;
+                }
+                case "windowMinimize":
+                    result = true;
+                    BeginInvoke(() => { if (!IsDisposed) WindowState = FormWindowState.Minimized; });
+                    break;
+                case "windowToggleMaximize":
+                    result = true;
+                    BeginInvoke(ToggleMaximize);
+                    break;
+                case "windowClose":
+                    result = true;
+                    BeginInvoke(() => { if (!IsDisposed) Close(); });
+                    break;
+                case "windowSystemMenu":
+                    result = true;
+                    BeginInvoke(ShowSystemMenuAtCursor);
+                    break;
                 case "quitNow": result = true; allowQuit = true; BeginInvoke(Close); break;
                 default: throw new InvalidDataException("未知原生操作");
             }
@@ -913,6 +1146,7 @@ internal sealed class MainWindow : Form
         (() => {
           if (window !== window.top || location.protocol !== 'http:' || location.hostname !== 'localhost') return;
           window.cageNativeIMEAvailable = true;
+          window.cageWindowsTitlebar = true;
           const pending = new Map();
           const fileActions = new Set([
             'uploadHostFiles', 'chooseUploadFiles', 'clipboardSyncRead', 'clipboardSyncWrite',
@@ -932,6 +1166,53 @@ internal sealed class MainWindow : Form
             pending.set(id, {resolve, reject, timer}); chrome.webview.postMessage({id, request});
           }); }};
           Object.defineProperty(window, 'webkit', {value: {messageHandlers: {cage}}, writable: false});
+          const resizeEdgeAt = event => {
+            if (window.cageWindowMaximized || event.clientY > 5) return '';
+            if (event.clientX <= 8) return 'top-left';
+            if (event.clientX >= window.innerWidth - 8) return 'top-right';
+            return 'top';
+          };
+          const interactiveSelector = 'button, a, input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], .win-window-controls, .strip-item';
+          const isDragTarget = event => {
+            if (event.clientY > 40) return false;
+            const target = event.target instanceof Element ? event.target : null;
+            if (!target || target.closest(interactiveSelector)) return false;
+            return Boolean(target.closest('.win-titlebar-drag, .terminal-strip, .sidebar-top, .client-toolbar, .settings-page')) ||
+              target.matches('.client-shell, .workbench-shell, .workbench-main, .workspace-sidebar, .workspace-sidebar-stack');
+          };
+          window.addEventListener('mousemove', event => {
+            const edge = resizeEdgeAt(event);
+            const root = document.documentElement;
+            if (edge) root.dataset.winResizeEdge = edge;
+            else if (root.dataset.winResizeEdge) delete root.dataset.winResizeEdge;
+          }, { passive: true });
+          let lastTitlebarDown = { time: 0, x: 0, y: 0 };
+          window.addEventListener('mousedown', event => {
+            if (!event.isTrusted || event.button !== 0) return;
+            const edge = resizeEdgeAt(event);
+            if (edge) {
+              event.preventDefault();
+              void cage.postMessage({ action: 'windowResize', edge });
+              return;
+            }
+            if (!isDragTarget(event)) return;
+            event.preventDefault();
+            const now = Date.now();
+            const isDouble = event.detail === 2 ||
+              (now - lastTitlebarDown.time < 420 && Math.hypot(event.clientX - lastTitlebarDown.x, event.clientY - lastTitlebarDown.y) <= 6);
+            if (isDouble) {
+              lastTitlebarDown = { time: 0, x: 0, y: 0 };
+              void cage.postMessage({ action: 'windowToggleMaximize' });
+            } else {
+              lastTitlebarDown = { time: now, x: event.clientX, y: event.clientY };
+              void cage.postMessage({ action: 'windowDrag' });
+            }
+          });
+          window.addEventListener('contextmenu', event => {
+            if (!event.isTrusted || !isDragTarget(event)) return;
+            event.preventDefault();
+            void cage.postMessage({ action: 'windowSystemMenu' });
+          });
         })();
         """;
 }

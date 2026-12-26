@@ -2382,7 +2382,8 @@ function App() {
       <ExpandSidebar onClick={() => persist("cage-sidebar-collapsed", false, setSidebarCollapsed)} />
       <AppUpdateButton updates={appUpdates} />
     </div>;
-  const inlineSidebarControls = !window.cageTitlebar && !showTerminalStrip && sidebarControls;
+  const integratedTitlebar = Boolean(window.cageTitlebar || window.cageWindowsTitlebar);
+  const inlineSidebarControls = !integratedTitlebar && !showTerminalStrip && sidebarControls;
   const sidebarButton = side => side !== "right" && inlineSidebarControls;
   const expandButton = tab => (split || visibleTerminalTree) && tab && <ExpandPane onClick={() => {
     if (visibleTerminalTree) setTerminalGroups(previous => previous.filter(tree => !containsPane(tree, tab.id)));
@@ -2684,7 +2685,7 @@ function App() {
         style={sidebarWidth === DEFAULT_SIDEBAR_WIDTH && shownSidebarWidth === DEFAULT_SIDEBAR_WIDTH ? undefined : { "--sidebar-width": `${shownSidebarWidth}px` }}
         inert={settingsOpen || undefined}
       >
-        {window.cageTitlebar && !showTerminalStrip && sidebarControls}
+        {integratedTitlebar && !showTerminalStrip && sidebarControls}
         {!sidebarCollapsed && (
           <>
           <WorkspaceSidebar

@@ -28,6 +28,7 @@ import { Modal } from "./modal";
 import { applyInterfaceLanguage } from "./interface-language.mjs";
 import { HostForm } from "./remote-host-form";
 import { SSHConfigImport } from "./ssh-config-import";
+import { WindowsWindowControls } from "./win-titlebar";
 import logo from "./logo.png";
 import "./remote-hosts.css";
 import { translate, useTranslation } from "./interface-language.mjs";
@@ -163,7 +164,12 @@ export function ClientRoot({ children }) {
     void retryRef.current?.();
   };
   return (
-    <div className="client-shell" data-mac-titlebar={window.cageTitlebar || undefined}>
+    <div
+      className="client-shell"
+      data-mac-titlebar={window.cageTitlebar || undefined}
+      data-win-titlebar={window.cageWindowsTitlebar || undefined}
+    >
+      <WindowsWindowControls />
       {/* Keep the same spinner mounted through context, account and tab loading. */}
       <div className="client-launch" role="status">
         <LoaderCircle className="spin" size={18} />

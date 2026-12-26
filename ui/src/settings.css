@@ -34,6 +34,9 @@
 .client-shell[data-mac-titlebar] .settings-page .settings-sidebar {
   padding-top: 40px;
 }
+.client-shell[data-win-titlebar] .settings-page .settings-main {
+  padding-top: 36px;
+}
 .settings-page .back-to-workspace {
   align-self: flex-start;
   min-height: 34px;

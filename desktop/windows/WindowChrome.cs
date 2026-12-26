@@ -32,8 +32,20 @@ internal sealed partial class WindowChrome
 
     private readonly MenuPalette palette;
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DwmMargins
+    {
+        public int Left;
+        public int Right;
+        public int Top;
+        public int Bottom;
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmExtendFrameIntoClientArea(IntPtr hwnd, ref DwmMargins margins);
 
     [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
     private static partial Regex HexColorPattern();
@@ -185,8 +197,16 @@ internal sealed partial class WindowChrome
         bool accessible = SystemInformation.HighContrast;
         int darkFrame = palette.Dark && !accessible ? 1 : 0;
         _ = DwmSetWindowAttribute(window, DwmUseImmersiveDarkMode, ref darkFrame, sizeof(int));
+        // A 1px top glass margin preserves DWM drop shadow and crisp window borders
+        // after WM_NCCALCSIZE removes the standard caption bar.
+        var margins = new DwmMargins { Left = 0, Right = 0, Top = 1, Bottom = 0 };
+        _ = DwmExtendFrameIntoClientArea(window, ref margins);
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
         {
+            int corner = DwmCornerRound;
+            _ = DwmSetWindowAttribute(window, DwmWindowCornerPreference, ref corner, sizeof(int));
+            int border = accessible ? DwmColorDefault : ColorTranslator.ToWin32(palette.Border);
+            _ = DwmSetWindowAttribute(window, DwmBorderColor, ref border, sizeof(int));
             int caption = accessible ? DwmColorDefault : ColorTranslator.ToWin32(palette.Background);
             int text = accessible ? DwmColorDefault : ColorTranslator.ToWin32(palette.Foreground);
             _ = DwmSetWindowAttribute(window, DwmCaptionColor, ref caption, sizeof(int));

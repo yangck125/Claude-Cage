@@ -3800,5 +3800,9 @@
   "{0}（未启用）": "{0} (disabled)",
   "{0}（无 IPv4）": "{0} (no IPv4)",
   "{0}（不存在）": "{0} (not found)",
-  "关闭选项": "Off"
+  "关闭选项": "Off",
+  "窗口控制": "Window controls",
+  "最小化": "Minimize",
+  "最大化": "Maximize",
+  "还原": "Restore"
 }
