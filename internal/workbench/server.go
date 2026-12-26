@@ -267,6 +267,7 @@ func serve(l *desktopclient.Listener, fullConfigPath string) (returned error) {
 		}
 		defer s.stopAgentAwake(false)
 		s.startMonitors()
+		s.startProxyResumeOnStartup()
 		if err = s.restorePhone(); err != nil {
 			s.phones.status = "无法恢复手机配对，请移除旧记录后重试"
 		}
