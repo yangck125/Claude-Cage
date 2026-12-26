@@ -9,14 +9,24 @@ export function NetworkLatency({ enabled, revision, selected }) {
   const tr = useTranslation();
   const [sample, setSample] = useState(null),
     [retry, setRetry] = useState(0);
+  const sampleRef = useRef(null);
+  sampleRef.current = sample;
+  const targetKey = `${revision ?? ""}\0${selected ?? ""}`;
+  const lastTarget = useRef(targetKey);
   const nextCheck = useRef(0);
   useEffect(() => {
-    setSample(null);
+    const targetChanged = lastTarget.current !== targetKey;
+    if (targetChanged) {
+      lastTarget.current = targetKey;
+      nextCheck.current = 0;
+      setSample(null);
+    }
     if (!enabled) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer;
     const measure = async () => {
+      let staleTarget = false;
       try {
         const proxy = await api("/proxy", undefined, undefined, {}, { signal });
         if (signal.aborted) return;
@@ -33,6 +43,7 @@ export function NetworkLatency({ enabled, revision, selected }) {
             current.selected !== proxy.selected ||
             current.revision !== proxy.revision
           ) {
+            staleTarget = true;
             setSample(null);
           } else if (Number.isFinite(result.delay) && result.delay > 0) {
             setSample({
@@ -55,20 +66,26 @@ export function NetworkLatency({ enabled, revision, selected }) {
           });
       } finally {
         if (!signal.aborted) {
-          nextCheck.current = Date.now() + interval;
-          timer = setTimeout(measure, interval);
+          if (staleTarget) {
+            nextCheck.current = 0;
+            timer = setTimeout(measure, 300);
+          } else {
+            nextCheck.current = Date.now() + interval;
+            timer = setTimeout(measure, interval);
+          }
         }
       }
     };
-    // Briefly covering the window must not trigger another network probe.
-    const remaining = nextCheck.current - Date.now();
+    // Briefly covering the window must not clear a valid reading or trigger
+    // another probe, while switching nodes or lacking a reading probes at once.
+    const remaining = targetChanged || !sampleRef.current ? 0 : nextCheck.current - Date.now();
     if (remaining > 0) timer = setTimeout(measure, remaining);
     else measure();
     return () => {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [enabled, revision, selected, retry]);
+  }, [enabled, targetKey, retry]);
   return (
     <button
       className="status-latency"

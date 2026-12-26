@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claudeActivity, claudeActivityAge, claudeTitle, matchShells, parseTimestampMs, promptMatches, reconcileActivityTimes, reconcileExitingShells, retainedLinks, shellCatalog, shellDisplay, showClaudeIcon, trackClaude, visibleSession, watchShellMatches } from "./shell-sessions.mjs";
-import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTerminalCount, previewSessionRows, projectSessionRows, runningTerminalTargets, sessionKey, terminalCounts, terminalResultMatches, unassignedTerminalTabs } from "./session-order.mjs";
+import { SESSION_PREVIEW_LIMIT, TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTerminalCount, nextProjectTerminalAfterRemoval, previewSessionRows, projectSessionRows, runningTerminalTargets, sessionKey, terminalCounts, terminalResultMatches, unassignedTerminalTabs } from "./session-order.mjs";
 
 test("only the last live terminal in the same project needs confirmation", () => {
   const shell = { kind: "terminal", id: "a", workspace: "/Claude" };
@@ -506,4 +506,21 @@ test("agent activity age matches Herdr formatting and tracks state changes clean
   assert.equal("a" in r4.map, false);
   assert.equal("old" in r4.map, false);
   assert.deepEqual(r4.map.b, { s: "working", at: t1 + 6 * 60000 });
+});
+
+test("nextProjectTerminalAfterRemoval stays within the same project and returns null for the last terminal", () => {
+  const groups = [{ folders: ["/projA", "/projA-extra"] }, { folders: ["/projB"] }];
+  const a1 = { id: "terminal:a1", kind: "terminal", workspace: "/projA", closed: true };
+  const a2 = { id: "terminal:a2", kind: "terminal", workspace: "/projA", closed: true };
+  const a3 = { id: "terminal:a3", kind: "terminal", workspace: "/projA-extra", closed: false };
+  const b1 = { id: "terminal:b1", kind: "terminal", workspace: "/projB", closed: false };
+  const all = [a1, a2, a3, b1];
+
+  // Skips other removed ended tabs and selects the surviving tab in the same project group.
+  assert.equal(nextProjectTerminalAfterRemoval(all, a1, new Set([a1.id, a2.id]), groups), a3);
+  // Falls back backward within the same project when closing the tail tab.
+  assert.equal(nextProjectTerminalAfterRemoval(all, a3, new Set([a3.id]), groups), a2);
+  // Returns null when every terminal of that project is removed, never jumping to projB.
+  assert.equal(nextProjectTerminalAfterRemoval(all, a1, new Set([a1.id, a2.id, a3.id]), groups), null);
+  assert.equal(nextProjectTerminalAfterRemoval([b1], b1, new Set([b1.id]), groups), null);
 });
