@@ -1101,6 +1101,91 @@ func (s *Server) retireLocalProxyCore() error {
 
 const proxyNotReadyReason = "内置代理未就绪；外网保持关闭"
 
+func (s *Server) startProxyResumeOnStartup() {
+	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return
+	}
+	ctx := s.lifetimeContextLocked()
+	s.monitors.Add(1)
+	s.mu.Unlock()
+	go func() {
+		defer s.monitors.Done()
+		s.resumeProxyOnStartup(ctx)
+	}()
+}
+
+// resumeProxyOnStartup restores an already-applied managed proxy core after a
+// service restart when networking is not manually paused. When the environment
+// is already running, applyProxy syncs the new revision behind a closed gate
+// and runs the full safety check before opening egress.
+func (s *Server) resumeProxyOnStartup(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
+	s.mu.Lock()
+	skip := s.closing || s.networkPaused || s.storageRecoveryError != ""
+	s.mu.Unlock()
+	if skip {
+		return
+	}
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return
+	}
+	p, err := managedproxy.Applied(s.profile, cfg.ProxyURL, cfg.ProxyRevision)
+	if err != nil {
+		return
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	running := proxyCoreRunning(checkCtx, s.profile, p)
+	cancel()
+	if running || ctx.Err() != nil {
+		return
+	}
+	diagnostics.Log("info", "proxy", "检测到已应用代理核心未运行，正在启动时自动拉起")
+	if _, err := s.submitJob("proxy-network", s.resumeProxyOnStartupJob); err != nil && !errors.Is(err, errJobsClosed) && !errors.Is(err, errJobBusy) {
+		diagnostics.Log("warn", "proxy", "启动时自动拉起代理任务提交失败："+err.Error())
+	}
+}
+
+func (s *Server) resumeProxyOnStartupJob() error {
+	s.mu.Lock()
+	skip := s.closing || s.networkPaused || s.guestUpdateRequired
+	s.mu.Unlock()
+	if skip {
+		return nil
+	}
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return err
+	}
+	p, err := managedproxy.Applied(s.profile, cfg.ProxyURL, cfg.ProxyRevision)
+	if err != nil {
+		return nil
+	}
+	checkCtx, cancel := context.WithTimeout(s.operationContext(), 2*time.Second)
+	running := proxyCoreRunning(checkCtx, s.profile, p)
+	cancel()
+	if running {
+		return nil
+	}
+	s.setMessage("正在自动拉起内置代理…")
+	if err := s.applyProxy(p, cfg, proxyApplyOptions{}); err != nil {
+		if errors.Is(err, errGuestUpdateRequired) || errors.Is(err, errGuestRecoveryRequired) {
+			return nil
+		}
+		return err
+	}
+	s.mu.Lock()
+	if s.safety.monitorError == proxyNotReadyReason {
+		s.safety.monitorError = ""
+	}
+	s.mu.Unlock()
+	return nil
+}
+
 func (s *Server) checkProxyHealth() {
 	s.checkProxyHealthWith(managedproxy.RunningStage)
 }
