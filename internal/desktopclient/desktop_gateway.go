@@ -2,9 +2,11 @@ package desktopclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -118,6 +120,7 @@ type DesktopGateway struct {
 	// the current workbench must remain available while it finishes.
 	change          sync.Mutex
 	Mu              sync.RWMutex
+	profile         string
 	store           *remotehost.Store
 	local           DesktopLocalController
 	Generation      string
@@ -131,7 +134,7 @@ const DesktopWindowOnlyEnv = "CAGE_DESKTOP_WINDOW_ONLY"
 
 func NewDesktopGateway(profile string, local DesktopLocalController) *Gateway {
 	g := NewGateway(profile)
-	g.Desktop = &DesktopGateway{local: local, store: g.Store, Generation: RandomToken(), windowOnly: os.Getenv(DesktopWindowOnlyEnv) == "1"}
+	g.Desktop = &DesktopGateway{profile: profile, local: local, store: g.Store, Generation: RandomToken(), windowOnly: os.Getenv(DesktopWindowOnlyEnv) == "1"}
 	return g
 }
 
@@ -398,7 +401,54 @@ func (d *DesktopGateway) Commit(ctx context.Context, in SwitchRequest) error {
 	d.Generation, d.Active, d.Pending = t.Id, t, nil
 	d.Mu.Unlock()
 	old.Close()
+	d.saveLastTarget(t)
 	return nil
+}
+
+type lastTargetRecord struct {
+	Version int    `json:"version"`
+	Mode    string `json:"mode"`
+	HostID  string `json:"host_id,omitempty"`
+}
+
+func (d *DesktopGateway) saveLastTarget(t *DesktopTarget) {
+	if d.profile == "" || t == nil {
+		return
+	}
+	rec := lastTargetRecord{Version: 1, Mode: t.Mode}
+	if t.Mode == "remote" {
+		rec.HostID = t.state().HostID
+		if rec.HostID == "" {
+			return
+		}
+	} else if t.Mode != "local" {
+		return
+	}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(d.profile, 0o700); err != nil {
+		return
+	}
+	tmp, err := os.CreateTemp(d.profile, ".last-target-*.tmp")
+	if err != nil {
+		return
+	}
+	tmpPath := tmp.Name()
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(tmpPath)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return
+	}
+	_ = os.Chmod(tmpPath, 0o600)
+	if err := os.Rename(tmpPath, filepath.Join(d.profile, "last-target.json")); err != nil {
+		_ = os.Remove(tmpPath)
+	}
 }
 
 // While a confirmed switch releases or suspends the old controller, another

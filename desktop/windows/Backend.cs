@@ -142,6 +142,48 @@ internal static class Backend
     public static Task<(int Exit, JsonElement Data)> Json(string[] arguments, CancellationToken cancellation = default, TimeSpan? deadline = null, int outputLimit = 65536) =>
         JsonAt(Executable, arguments, cancellation, deadline, outputLimit);
 
+    public static async Task<JsonElement?> AgentRequestAsync(string method, string path, object? body = null, CancellationToken cancellation = default, TimeSpan? deadline = null)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(deadline ?? TimeSpan.FromSeconds(10));
+        var args = body == null
+            ? new[] { "agent", "request", method, path, "--scope", "desktop" }
+            : new[] { "agent", "request", method, path, "--scope", "desktop", "--input", "-" };
+        using var process = new Process { StartInfo = StartInfo(Executable, args) };
+        if (body != null)
+        {
+            process.StartInfo.RedirectStandardInput = true;
+            process.StartInfo.StandardInputEncoding = new UTF8Encoding(false);
+        }
+        if (!process.Start()) return null;
+        using var abort = timeout.Token.Register(() => { try { if (!process.HasExited) process.Kill(); } catch (InvalidOperationException) { } });
+        try
+        {
+            if (body != null)
+            {
+                await process.StandardInput.WriteAsync(JsonSerializer.Serialize(body).AsMemory(), timeout.Token);
+                process.StandardInput.Close();
+            }
+            var errors = Drain(process.StandardError, timeout.Token);
+            var text = await ReadLimited(process.StandardOutput, 131072, timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            await errors;
+            if (process.ExitCode != 0) return null;
+            using var document = JsonDocument.Parse(text);
+            if (!document.RootElement.TryGetProperty("data", out var data) || !data.TryGetProperty("body", out var payload))
+                return null;
+            return payload.Clone();
+        }
+        catch (Exception error) when (error is IOException or JsonException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (!process.HasExited) { try { process.Kill(); await process.WaitForExitAsync(); } catch (InvalidOperationException) { } }
+        }
+    }
+
     internal sealed class DesktopFailure(string code) : IOException(code);
 
     public static async Task<(int Exit, JsonElement Data)> JsonAt(string executable, string[] arguments, CancellationToken cancellation = default, TimeSpan? deadline = null, int outputLimit = 65536)

@@ -742,6 +742,17 @@ internal sealed class MainWindow : Form
                 message.Text = data.Text("message"); existing.Show(); complete.Show(); return;
             }
             var entry = UpdatePolicy.Entry(data.Text("url")); expectedPort = entry.Port;
+            if (Program.SmokeOutput == null && !Backend.ClientOnly && data.Text("status") == "ready" &&
+                !options.Contains("--complete-update") && !options.Contains("--existing"))
+            {
+                if (LoadLastRemoteTarget() is { } savedHost)
+                {
+                    message.Text = string.IsNullOrWhiteSpace(savedHost.Name)
+                        ? InterfaceLanguage.Text("正在连接 Cage 工作台…")
+                        : InterfaceLanguage.Text("正在连接 Cage 工作台…") + $" ({savedHost.Name})";
+                    await SelectStartupHostAsync(savedHost.HostId, lifetime.Token);
+                }
+            }
             smokePhase = "loading_workbench";
             Text = controllerNeedsUpdate ? InterfaceLanguage.Text("Cage（更新待完成）") : "Cage";
             web.CoreWebView2.Navigate(entry.AbsoluteUri);
@@ -752,6 +763,109 @@ internal sealed class MainWindow : Form
             Error(InterfaceLanguage.Format("启动工作台失败：本机后台未返回可识别的原因（错误代码 {0}）。请点击“重试连接”；仍失败时请保留此提示并反馈给维护者。", code));
         }
         finally { bootstrapping = false; }
+    }
+
+    private static (string HostId, string Name)? LoadLastRemoteTarget()
+    {
+        try
+        {
+            var entryRoot = Path.Combine(Backend.Root, "desktop-entry");
+            var lastPath = Path.Combine(entryRoot, "last-target.json");
+            if (!File.Exists(lastPath)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(lastPath));
+            var root = doc.RootElement;
+            if (!string.Equals(root.Text("mode"), "remote", StringComparison.Ordinal)) return null;
+            var hostId = root.Text("host_id");
+            if (!Guid.TryParse(hostId, out _)) return null;
+            var hostsPath = Path.Combine(entryRoot, "remote-hosts.json");
+            if (!File.Exists(hostsPath)) return null;
+            using var hostsDoc = JsonDocument.Parse(File.ReadAllText(hostsPath));
+            if (!hostsDoc.RootElement.TryGetProperty("hosts", out var hosts) || hosts.ValueKind != JsonValueKind.Array)
+                return null;
+            foreach (var item in hosts.EnumerateArray())
+            {
+                if (string.Equals(item.Text("id"), hostId, StringComparison.OrdinalIgnoreCase))
+                    return (hostId, item.Text("name"));
+            }
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task SelectStartupHostAsync(string hostId, CancellationToken cancellation)
+    {
+        var context = await Backend.AgentRequestAsync("GET", "/api/client/context", null, cancellation);
+        if (context is not { ValueKind: JsonValueKind.Object } ctx) return;
+        if (string.Equals(ctx.Text("mode"), "remote", StringComparison.Ordinal)) return;
+        if (ctx.TryGetProperty("candidate", out var existingCandidate) && existingCandidate.ValueKind == JsonValueKind.Object) return;
+        var generation = ctx.Text("connection_id");
+        if (generation.Length == 0) return;
+
+        async Task<string?> PrepareAsync()
+        {
+            var candidate = await Backend.AgentRequestAsync("POST", "/api/client/candidate",
+                new { mode = "remote", host_id = hostId, connection_id = generation }, cancellation);
+            var id = candidate?.Text("id") ?? "";
+            return id.Length > 0 ? id : null;
+        }
+
+        async Task CancelAsync(string id) =>
+            await Backend.AgentRequestAsync("POST", "/api/client/cancel",
+                new { connection_id = generation, candidate_id = id }, cancellation);
+
+        var candidateId = await PrepareAsync();
+        if (candidateId == null) return;
+
+        var retryDelays = new Queue<TimeSpan>([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)]);
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+        try
+        {
+            while (DateTime.UtcNow < deadline && !cancellation.IsCancellationRequested)
+            {
+                var state = await Backend.AgentRequestAsync("GET", "/api/client/context", null, cancellation);
+                if (state is not { ValueKind: JsonValueKind.Object } current ||
+                    !current.TryGetProperty("candidate", out var pending) || pending.ValueKind != JsonValueKind.Object ||
+                    !string.Equals(pending.Text("id"), candidateId, StringComparison.Ordinal) ||
+                    !pending.TryGetProperty("connection", out var connection) || connection.ValueKind != JsonValueKind.Object)
+                    return;
+
+                switch (connection.Text("state"))
+                {
+                    case "connected":
+                        await Backend.AgentRequestAsync("POST", "/api/client/commit",
+                            new { connection_id = generation, candidate_id = candidateId, local_action = "keep" }, cancellation);
+                        return;
+                    case "connecting":
+                        await Task.Delay(250, cancellation);
+                        break;
+                    case "failed":
+                        if (string.Equals(connection.Text("error_code"), "ssh_connect_failed", StringComparison.Ordinal) &&
+                            retryDelays.Count > 0)
+                        {
+                            var delay = retryDelays.Dequeue();
+                            if (DateTime.UtcNow + delay < deadline)
+                            {
+                                await Task.Delay(delay, cancellation);
+                                await CancelAsync(candidateId);
+                                candidateId = await PrepareAsync();
+                                if (candidateId == null) return;
+                                break;
+                            }
+                        }
+                        await CancelAsync(candidateId);
+                        return;
+                    default:
+                        await CancelAsync(candidateId);
+                        return;
+                }
+            }
+            await CancelAsync(candidateId);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { _ = Backend.Report("Startup SSH selection failed: " + error.Message); }
     }
 
     private DialogResult ShowPickerDialog(CommonDialog picker)
