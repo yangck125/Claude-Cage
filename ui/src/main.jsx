@@ -60,7 +60,7 @@ import { SessionAccount } from "./session-account";
 import { accountCaption } from "./account-privacy";
 import { accountRedactor, anonymousDesktop, dialogTitle } from "./account-privacy-state.mjs";
 import { TerminalMenu } from "./terminal-menu";
-import { TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTerminalCount, runningTerminalTargets, terminalCounts, terminalResultMatches } from "./session-order.mjs";
+import { TERMINAL_LIMIT, endedTerminalTargets, isLastProjectTerminal, liveTerminalCount, nextProjectTerminalAfterRemoval, runningTerminalTargets, terminalCounts, terminalResultMatches } from "./session-order.mjs";
 import { InitializationGate } from "./initialization";
 import { EnvironmentStorage } from "./environment-storage";
 import { ProjectRecovery } from "./project-recovery";
@@ -213,6 +213,7 @@ function App() {
     [startRequest, setStartRequest] = useState(null),
     [settingsSection, setSettingsSection] = useState("keyboard"),
     [home, setHome] = useState(null),
+    homeRef = useRef(home),
     [sidebarCollapsed, setSidebarCollapsed] = useState(
       readLocal(clientStorageKey("cage-sidebar-collapsed"), false),
     ),
@@ -311,6 +312,7 @@ function App() {
     lastJob = useRef(""),
     quitAfterStop = useRef(null);
   readyRef.current = Boolean(status?.ready);
+  homeRef.current = home;
   const storageRecovery = status?.storage_recovery?.required;
   const current = tabs.find((t) => t.id === active),
     terminal = !desktopOpen && current?.kind === "terminal",
@@ -1254,12 +1256,18 @@ function App() {
       if (neighbor) {
         setLayout({ active: neighbor });
         await select(neighbor);
+      } else if (tab.kind === "terminal") {
+        const next = nextProjectTerminalAfterRemoval(displayTabs, tab, new Set([tab.id]), groups);
+        if (next) {
+          await select(next.id);
+        } else {
+          setSelectedProject(tab.workspace);
+          setDesktopOpen(false);
+          setHome(true);
+          setLayout({ active: "" });
+        }
       } else {
-        const group = displayTabs.filter((item) =>
-          tab.kind === "terminal"
-            ? item.kind === "terminal" && item.workspace === tab.workspace
-            : item.kind !== "terminal",
-        );
+        const group = displayTabs.filter((item) => item.kind !== "terminal");
         const at = group.findIndex((item) => item.id === tab.id);
         const next = group[at + 1] || group[at - 1];
         if (next) await select(next.id);
@@ -1276,7 +1284,53 @@ function App() {
       const result = await api("/terminals/dismiss-ended", { terminals });
       terminalListRevision.current++;
       const wasDismissed = terminalResultMatches(terminals, result.dismissed || []);
+      const removedIDs = new Set(tabs.filter(tab => tab.closed && wasDismissed(tab)).map(tab => tab.id));
       setTabs(list => list.filter(tab => !(tab.closed && wasDismissed(tab))));
+      if (removedIDs.size > 0) {
+        if (split && (removedIDs.has(active) || removedIDs.has(other.id))) {
+          const activeRemoved = removedIDs.has(active);
+          const otherRemoved = removedIDs.has(other.id);
+          if (activeRemoved !== otherRemoved) {
+            const remaining = activeRemoved ? other.id : active;
+            setLayout({ active: remaining });
+            await select(remaining);
+          } else {
+            const activeTab = tabs.find(item => item.id === active);
+            const next = nextProjectTerminalAfterRemoval(displayTabs, activeTab, removedIDs, groups);
+            if (next) {
+              setLayout({ active: next.id });
+              await select(next.id);
+            } else {
+              if (activeTab?.workspace) setSelectedProject(activeTab.workspace);
+              setDesktopOpen(false);
+              setHome(true);
+              setLayout({ active: "" });
+            }
+          }
+        } else if (removedIDs.has(active)) {
+          const activeTab = tabs.find(item => item.id === active);
+          const splitGroup = terminalGroups.find(tree => containsPane(tree, active));
+          const remainingTerminals = splitGroup
+            ? new Set(tabs.filter(item => item.kind === "terminal" && !item.incognito && !removedIDs.has(item.id)).map(item => item.id))
+            : null;
+          const neighbor = splitGroup ? adjacentTerminal(splitGroup, active, remainingTerminals) : "";
+          if (neighbor) {
+            setLayout({ active: neighbor });
+            await select(neighbor);
+          } else {
+            const next = nextProjectTerminalAfterRemoval(displayTabs, activeTab, removedIDs, groups);
+            if (next) {
+              setLayout({ active: next.id });
+              await select(next.id);
+            } else {
+              if (activeTab?.workspace) setSelectedProject(activeTab.workspace);
+              setDesktopOpen(false);
+              setHome(true);
+              setLayout({ active: "" });
+            }
+          }
+        }
+      }
       if (result.kept?.length) notify(tr("{0} 个终端状态已变化，未处理。", result.kept.length));
     } catch (error) {
       notify(error.message);
@@ -1515,9 +1569,28 @@ function App() {
             const splitGroup = terminalGroupsRef.current.find(tree => containsPane(tree, activeRef.current));
             const waitForNeighbor = splitGroup && adjacentTerminal(splitGroup, activeRef.current,
               new Set(t.map(item => "terminal:" + item.id)));
-            if (browserDismissed.current && !activeExists && !waitForNeighbor) setHome(true);
-            if (activeExists || (!layoutRef.current.other && !waitForNeighbor))
+            const newBrowserTab = !browserDismissed.current && initialized.current &&
+              b.active && !browserIds.current.has(b.active);
+            if (!activeExists && !waitForNeighbor && !newBrowserTab) {
+              const previousActive = layoutTabsRef.current.find(item => item.id === activeRef.current);
+              if (previousActive?.kind === "terminal") {
+                const sameProjectNext = nextProjectTerminalAfterRemoval(
+                  all, previousActive, new Set([previousActive.id]), projectGroups(next),
+                );
+                if (sameProjectNext) {
+                  setActive(sameProjectNext.id);
+                } else {
+                  setSelectedProject(previousActive.workspace);
+                  setHome(true);
+                  setLayout({ active: "" });
+                }
+              } else if (!homeRef.current) {
+                if (browserDismissed.current) setHome(true);
+                if (!layoutRef.current.other) setActive(b.active || all[0]?.id || "");
+              }
+            } else if (newBrowserTab || (activeExists && !layoutRef.current.other && !waitForNeighbor)) {
               setActive(b.active || all[0]?.id || "");
+            }
           }
           browserIds.current = new Set(b.tabs.map((item) => item.id));
           const focus = next.host_cli_browser;

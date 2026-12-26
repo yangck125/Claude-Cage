@@ -11,6 +11,21 @@ export function isLastProjectTerminal(tab, tabs, groups, closing) {
     !other.closed && !other.historySession && !closing.has(other.id) && folders.includes(other.workspace));
 }
 
+export function nextProjectTerminalAfterRemoval(displayTabs, activeTab, removedIDs, groups = []) {
+  if (!activeTab || activeTab.kind !== "terminal") return null;
+  const folders = groups.find(group => group.folders.includes(activeTab.workspace))?.folders || [activeTab.workspace];
+  const group = displayTabs.filter(item => item.kind === "terminal" && folders.includes(item.workspace));
+  const at = group.findIndex(item => item.id === activeTab.id);
+  if (at < 0) return group.find(item => !removedIDs.has(item.id)) || null;
+  for (let i = at + 1; i < group.length; i++) {
+    if (!removedIDs.has(group[i].id)) return group[i];
+  }
+  for (let i = at - 1; i >= 0; i--) {
+    if (!removedIDs.has(group[i].id)) return group[i];
+  }
+  return null;
+}
+
 // Listed terminal tabs only; history rows and background logins are not terminals.
 const terminalTabs = tabs => tabs.filter(tab => tab.kind === "terminal" && tab.sessionId && !tab.historySession && !tab.background_login);
 
