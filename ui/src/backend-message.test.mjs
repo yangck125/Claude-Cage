@@ -249,3 +249,34 @@ test("browser control failures during tab open are localized once per code", () 
     }
   }
 });
+
+test("remote SSH host connection errors are localized across all non-zh-CN locales", () => {
+  const samples = [
+    "SSH 认证未完成，请检查用户名和密钥",
+    "无法连接 SSH 主机，请检查地址、端口和网络",
+    "请核对并确认 SSH 主机密钥指纹后重新连接",
+    "SSH 主机密钥已变化，请核对主机身份后更新指纹",
+    "此 SSH 密钥需要口令",
+    "SSH 密钥或口令无效",
+    "此主机尚未部署 Cage。部署将在 SSH 用户的目录中安装 Cage 和独立容器环境。",
+    "云端 Cage 未就绪，请检查服务器上的 Cage 程序、配置路径和用户服务",
+  ];
+  for (const sample of samples) {
+    assert.equal(localizeBackendMessage(sample, formatMessage), sample);
+  }
+  for (const { id } of languages) {
+    const catalog = JSON.parse(read(`./locales/${id}.json`));
+    const localize = (source, ...values) => formatMessage(Object.hasOwn(catalog, source) ? catalog[source] : source, ...values);
+    for (const sample of samples) {
+      const localized = localizeBackendMessage(sample, localize);
+      assert.notEqual(localized, sample, `${id}: untranslated "${sample}"`);
+      if (id !== "zh-TW") assert.doesNotMatch(localized, /\p{Script=Han}/u, `${id}: Han leak for "${sample}"`);
+    }
+  }
+  const enCatalog = JSON.parse(read("./locales/en-US.json"));
+  const enLocalize = (source, ...values) => formatMessage(Object.hasOwn(enCatalog, source) ? enCatalog[source] : source, ...values);
+  assert.equal(
+    localizeBackendMessage("SSH 认证未完成，请检查用户名和密钥", enLocalize),
+    "SSH authentication failed. Check the username and key.",
+  );
+});

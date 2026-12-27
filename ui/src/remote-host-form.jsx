@@ -3,6 +3,7 @@ import { api } from "./api";
 import { InlineSelect } from "./inline-select";
 import { Modal } from "./modal";
 import { useTranslation } from "./interface-language.mjs";
+import { localizeBackendMessage } from "./backend-message.mjs";
 
 const emptyHost = () => ({
   name: "",
@@ -54,7 +55,7 @@ export function HostForm({ initial, platform, onSaved, onClose }) {
       <form className="remote-host-form" onSubmit={save}>
         {error && (
           <p className="error-message" role="alert">
-            {tr(error)}
+            {localizeBackendMessage(error, tr)}
           </p>
         )}
         <fieldset disabled={busy}>
