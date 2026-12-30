@@ -22,6 +22,7 @@ import { readClipboardContent, transferFiles, hasFiles, imagePayload, prepareCli
 import { terminalClipboardText } from "./terminal-clipboard.mjs";
 import { openTerminalStream } from "./terminal-stream.mjs";
 import { enableMacScroll } from "./terminal-scroll.mjs";
+import { enableTerminalUnicode, enableTerminalGridAlignment } from "./terminal-alignment.mjs";
 import { trackClaude } from "./shell-sessions.mjs";
 import { sendFiles, shellFilePaths } from "./file-transfer";
 import { installRemoteInput } from "./remote-input";
@@ -404,6 +405,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       } catch (error) { if (!disposed) onStatus(error.message); }
     };
     const terminal = new Terminal({
+      allowProposedApi: true,
       disableStdin: paused.current,
       linkHandler: { activate(event, uri) {
         if (isClaudeLoginLink(uri)) return void activateLogin(event, uri);
@@ -419,10 +421,12 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       scrollback: 3000,
       theme: terminalTheme(theme, variant),
     });
+    enableTerminalUnicode(terminal);
     const fitter = new FitAddon();
     terminal.loadAddon(fitter);
     terminal.loadAddon(new WebLinksAddon(activateLogin, { urlRegex: claudeLoginLink }));
     terminal.open(box.current);
+    const disposeGrid = enableTerminalGridAlignment(terminal);
     const disposeScroll = isMac ? enableMacScroll(terminal) : undefined;
     let claudeActive = Boolean(initialClaudeTitle || claudeRunningRef.current);
     const claude = trackClaude(terminal, state => {
@@ -791,6 +795,7 @@ function OpenedTerminalView({ session, visible, focused = true, sidebarResizing,
       socket.current = null;
       resizeTerminal.current = null;
       disposeScroll?.();
+      disposeGrid?.();
       terminal.dispose();
       instance.current = null;
     };
